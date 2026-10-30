@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import re
 from typing import Any, Protocol
+import time
 import uuid
 
 from .spec import stable_json_hash
@@ -148,10 +149,27 @@ def atomic_write_json(path: str | os.PathLike[str], value: Any) -> Path:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, destination)
+        _replace_with_retry(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
     return destination
+
+
+# Windows 上 os.replace 的目标文件只要被别的进程打开着读（哪怕只是 open() 看一眼账本），就会抛 PermissionError(WinError 5)；
+# 2026-10-30 出片时后台轮询循环因此整个挂掉，远端早就生成完的视频一直没下载。读方手里的句柄转瞬即逝，重试几下就过去了。
+_REPLACE_RETRIES = 20
+_REPLACE_DELAY_SECONDS = 0.05
+
+
+def _replace_with_retry(source: Path, destination: Path) -> None:
+    for attempt in range(_REPLACE_RETRIES):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_RETRIES - 1:
+                raise
+            time.sleep(_REPLACE_DELAY_SECONDS * (attempt + 1))
 
 
 def read_json(
