@@ -104,7 +104,7 @@ def test_preview_warning_cards_translate():
     from webui.i18n import tr
 
     warnings = check_duration_budget(_PREVIEW_SPEC) + check_dialogue_clarity(_PREVIEW_SPEC)
-    for needle in ("装不下", "偏紧", "台词只占声明时长", "只有 1 个字"):
+    for needle in ("装不下", "偏紧", "只有 1 个字"):
         assert any(needle in w for w in warnings), (needle, warnings)
     for w in warnings:
         whole = tr(w, "en")

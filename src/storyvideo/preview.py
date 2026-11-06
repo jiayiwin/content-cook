@@ -24,7 +24,9 @@ CHARS_PER_SECOND = 4.5          # 正常语速（估算的快端）
 SLOW_CHARS_PER_SECOND = 3.5     # 偏慢/带情绪停顿（估算的慢端）；容量按慢端核，不按快端赌
 HEAD_SECONDS = 0.8              # 开口前的等待（视频提示词要求 0.8 秒内开口）
 TAIL_SECONDS = 0.5              # 说完后的反应落点
-DEFAULT_TOLERANCE = 0.35  # 纯语音时长允许比 dur 短最多 35%（反应/静默镜头天然如此）
+DEFAULT_TOLERANCE = 0.35  # 全集实算语音允许比声明总时长多出最多 35%
+TALKING_RATIO_MAX = 0.85  # 整集里有人在画面里说话的镜占比到这里就提醒：没有无台词镜
+TALKING_MIN_SHOTS = 6     # 太短的片段不判
 
 
 def _dialogue_chars(shot: Mapping[str, Any]) -> int:
@@ -75,21 +77,24 @@ def check_duration_budget(
     ``overflow``（台词装不下）在两条产线上都是真信号——这条不接受关闭：
     装不下是硬事实（多出来的部分要么被截断、要么挤进下一镜），不是风格取舍。
 
-    ``slack_tolerance``（台词占比过低）**不是**跨产线通用的信号：黑色喜剧线
-    （dark_comedy_vertical）反应/静默镜是刻意的例外，容差收紧才有意义；
-    但慢节奏的朗读类内容（绘本、分级读物）停顿是设计好的节奏，念得慢是常态不是例外——
-    拿这类内容测这条时几乎每页都会触发。
-    这类内容传 ``slack_tolerance=None`` 关掉这半条检查，只留 overflow。
+    ``slack_tolerance`` 管两条整集级的提醒：全集实算语音比声明总时长多出太多；以及（2026-11-06 起）
+    几乎每一镜都有人在说话、没有无台词的反应镜 / 细节镜 / 空镜。以前这里还有一条单镜的
+    「台词只占声明时长 X%，确认不是漏写台词」——它把无台词镜当成异常，而专业分镜表里无台词镜是常态，
+    起草规则也不再让台词填满时长，所以撤了。
+    慢节奏的朗读类内容（绘本、分级读物）传 ``slack_tolerance=None`` 关掉这两条，只留 overflow。
     """
 
     warnings: list[str] = []
     shots = [s for s in spec.get("shots", ()) if isinstance(s, Mapping)]
     total_chars = 0
     total_declared = 0.0
+    talking = 0
     for shot in shots:
         budget = shot_duration_budget(shot)
         total_chars += budget["dialogue_chars"]
         total_declared += budget["declared_dur"]
+        if budget["dialogue_chars"] and str(shot.get("speech_mode") or "") not in ("narration", "offscreen_narration"):
+            talking += 1
         if budget["overflow"]:
             warnings.append(
                 f"shot {budget['shot_id']}: 台词 {budget['dialogue_chars']} 字 "
@@ -103,16 +108,13 @@ def check_duration_budget(
                 f"≈{budget['speech_seconds_slow']}s，可用发声窗口只有 {budget['window_seconds']:g}s——"
                 "偏紧：语气一慢就赶词，建议加 1–2 秒或把台词减一句。"
             )
-        elif (
-            slack_tolerance is not None
-            and budget["declared_dur"] > 0
-            and budget["slack_ratio"] > slack_tolerance
-        ):
-            warnings.append(
-                f"shot {budget['shot_id']}: 台词只占声明时长的 "
-                f"{round((1 - budget['slack_ratio']) * 100)}%（{budget['speech_seconds']}s "
-                f"/ {budget['declared_dur']:g}s），确认这镜是有意留白/反应镜，不是漏写台词。"
-            )
+
+    if slack_tolerance is not None and len(shots) >= TALKING_MIN_SHOTS and talking / len(shots) >= TALKING_RATIO_MAX:
+        warnings.append(
+            f"全集：{len(shots)} 镜里 {talking} 镜都有人在说话（{round(talking / len(shots) * 100)}%），"
+            "几乎没有无台词的反应镜 / 细节镜 / 空镜——一句重话之后给听的人一镜反应，关键道具给一镜细节；"
+            "无台词镜生成 4–6 秒、片中只用 1–3 秒。"
+        )
 
     total_speech = round(total_chars / CHARS_PER_SECOND, 1)
     if slack_tolerance is not None and total_declared > 0:

@@ -1444,6 +1444,109 @@ def check_genre_camera(spec: Mapping[str, Any]) -> list[str]:
     return [pairing_warning(str(card["name"]), profile, entry)]
 
 
+# ---- 镜头语言（2026-11-06，对照专业分镜表）：连续同景别、连续平视正面、机位不动又没写 mover、连续全是人在说话、
+#      整集静态镜占比过高。前两条和「连续说话」对所有 spec 判；后两条只对写了分镜字段（size / angle / mover / use_seconds）
+#      的 spec 判——老项目没有 mover 字段，判它们「没写 mover」只是噪音。
+SAME_SIZE_RUN = 3          # 连续几镜同景别算单调
+FLAT_FRONTAL_RUN = 3       # 连续几镜平视正面算单调
+TALKING_RUN = 4            # 连续几镜都是人在说话算没拆镜
+STATIC_RATIO_MAX = 0.5     # 机位不动又没写 mover 的镜占比上限
+STATIC_RATIO_MIN_SHOTS = 6
+_FLAT_WORDS = ("平视",)
+_FRONTAL_WORDS = ("正面",)
+_FLAT_WORDS_EN = ("eye level", "eye-level")
+_FRONTAL_WORDS_EN = ("frontal", "head-on", "straight on", "straight-on")
+_STORYBOARD_FIELDS = ("size", "angle", "mover", "use_seconds")
+
+
+def _shot_size_key(shot: Mapping[str, Any]) -> str:
+    """景别：优先结构化的 size，没有就从 shot 散文里抓景别词。"""
+
+    size = _text(shot.get("size"))
+    return size or _framing_key(_text(shot.get("shot")))
+
+
+def _shot_is_flat_frontal(shot: Mapping[str, Any]) -> bool:
+    text = _text(shot.get("angle")) + " " + _text(shot.get("shot"))
+    if _CJK.search(text):
+        return any(w in text for w in _FLAT_WORDS) and any(w in text for w in _FRONTAL_WORDS)
+    low = text.lower()
+    return any(w in low for w in _FLAT_WORDS_EN) and any(w in low for w in _FRONTAL_WORDS_EN)
+
+
+def _shot_talks_on_screen(shot: Mapping[str, Any]) -> bool:
+    """本镜有人在画面里说话（旁白 / 画外叙述不算——那是声音压在画面上，不是一张说话的脸）。"""
+
+    if _text(shot.get("speech_mode")) in ("narration", "offscreen_narration"):
+        return False
+    return any(isinstance(l, Mapping) and (l.get("zh") or l.get("en")) for l in (shot.get("lines") or ()))
+
+
+def _shot_is_static(shot: Mapping[str, Any]) -> bool:
+    return not (_text(shot.get("camera_move")) or _text(shot.get("camera_combo")) or _text(shot.get("mover")))
+
+
+def _storyboard_aware(shots: list[Mapping[str, Any]]) -> bool:
+    return any(any(shot.get(k) not in (None, "") for k in _STORYBOARD_FIELDS) for shot in shots)
+
+
+def _runs(shots: list[Mapping[str, Any]], pred, length: int, make) -> list[str]:
+    """连续 ``length`` 镜满足 pred 时在第 length 镜报一次，之后每多一镜不再重复报。"""
+
+    out: list[str] = []
+    run: list[Mapping[str, Any]] = []
+    for shot in shots:
+        if pred(shot):
+            run.append(shot)
+            if len(run) == length:
+                out.append(make(run))
+        else:
+            run = []
+    return out
+
+
+def check_shot_language(spec: Mapping[str, Any]) -> list[str]:
+    """镜头语言的五条静态核对（见上面的常量）。每条给改法。"""
+
+    warnings: list[str] = []
+    shots = [s for s in spec.get("shots", ()) if isinstance(s, Mapping)]
+    if len(shots) < 2:
+        return warnings
+
+    # ① 连续同景别
+    run: list[Mapping[str, Any]] = []
+    for shot in shots:
+        key = _shot_size_key(shot)
+        if key and run and _shot_size_key(run[-1]) == key:
+            run.append(shot)
+        else:
+            run = [shot] if key else []
+        if len(run) == SAME_SIZE_RUN:
+            warnings.append(f"shot {_text(shot.get('id'))}: 连续 {SAME_SIZE_RUN} 镜景别都是「{key}」（{_text(run[0].get('id'))}→{_text(shot.get('id'))}）"
+                            f"——换景别：全景、半身、脸部特写换着来，或把其中一镜改成插镜")
+
+    # ② 连续平视正面
+    warnings += _runs(shots, _shot_is_flat_frontal, FLAT_FRONTAL_RUN, lambda run: (
+        f"shot {_text(run[-1].get('id'))}: 连续 {FLAT_FRONTAL_RUN} 镜都是平视正面（{_text(run[0].get('id'))}→{_text(run[-1].get('id'))}）"
+        f"——全片平视正面最多两镜；改成俯拍、仰拍、过肩、从背后或透过前景拍"))
+
+    # ③ 连续全是人在说话
+    warnings += _runs(shots, _shot_talks_on_screen, TALKING_RUN, lambda run: (
+        f"shot {_text(run[-1].get('id'))}: 连续 {TALKING_RUN} 镜都是人在说话（{_text(run[0].get('id'))}→{_text(run[-1].get('id'))}）"
+        f"——中间插一镜反应 / 细节 / 空镜，或把一句台词压到下一镜画面上（audio_carry）"))
+
+    # ④⑤ 只对写了分镜字段的 spec 判
+    if _storyboard_aware(shots):
+        static = [s for s in shots if _shot_is_static(s)]
+        for shot in static:
+            warnings.append(f"shot {_text(shot.get('id'))}: 机位不动，也没写 mover"
+                            f"——画面里得有东西在动：人物进出画、焦点、光线、镜前飘过的东西；一样都写不出就是这镜没想好")
+        if len(shots) >= STATIC_RATIO_MIN_SHOTS and len(static) / len(shots) > STATIC_RATIO_MAX:
+            warnings.append(f"全集：{len(shots)} 镜里 {len(static)} 镜机位不动也没写 mover（{round(len(static) / len(shots) * 100)}%）"
+                            f"——大多数镜要有人或东西进画出画；人不走的镜让别的东西动")
+    return warnings
+
+
 def check_video_count(spec: Mapping[str, Any]) -> list[str]:
     """``video_params.count`` 写了 1 以外的值：流水线每镜只保留一条结果，适配器提交时一律只要 1 条（ADP-11），
     写几都不起作用。只提醒、不拦——spec 层拒绝的话，老项目（MiniMax-H3 曾放行 2 / 4）连打开都打不开。"""
@@ -1469,10 +1572,11 @@ def check_all(spec: Mapping[str, Any], *, image_adapter: str = "") -> list[str]:
         + check_reference_roles(spec, image_adapter=image_adapter) + check_tail_relay(spec) + check_genre_camera(spec)
         + check_text_carriers(spec) + check_camera_motion_single(spec) + check_reaction_after_impact(spec) + check_voice_over(spec)
         + check_shot_duration_ceiling(spec) + check_relation_boundaries(spec) + check_video_count(spec)
+        + check_shot_language(spec)
     )
 
 
 __all__ = ["check_shot_id_case", "check_cast_mentions", "check_generability", "check_prompt_hygiene", "check_prompt_length", "check_purpose",
            "check_camera_columns", "check_beat_coverage", "check_locks", "surface_present", "check_readable_text", "check_variants", "check_axis", "check_overlays", "check_withhold", "check_contract", "check_form", "check_reference_roles", "check_tail_relay", "check_genre_camera",
            "check_text_carriers", "check_camera_motion_single", "check_reaction_after_impact", "check_voice_over",
-           "check_shot_duration_ceiling", "check_relation_boundaries", "check_video_count", "check_all", "PURPOSES", "PURPOSE_LABELS", "SCENE_TYPES", "SCENE_TYPE_LABELS"]
+           "check_shot_duration_ceiling", "check_relation_boundaries", "check_video_count", "check_shot_language", "check_all", "PURPOSES", "PURPOSE_LABELS", "SCENE_TYPES", "SCENE_TYPE_LABELS"]
