@@ -168,6 +168,34 @@ NARRATOR_SPEAKERS = ("narrator", "旁白", "画外音", "vo", "v.o.", "o.s.")
 # 免得手改 / 接口写进 "bogus" 之后，配音叠上去穿帮要等出片才看得出来。
 SPEECH_MODES = ("narration", "offscreen_narration")
 
+# 分镜字段（2026-11-06，对照专业分镜表补的）：景别用枚举，视角 / 运动源 / 转场是短文本，片中秒数可以比生成秒数短。
+# 全部可选——老 spec 一个字段不写，编译结果和 request_hash 零变化。
+SHOT_SIZES = ("大全景", "全景", "中全景", "中景", "近景", "特写")
+_SHOT_SIZE_ALIASES = {
+    "extreme wide": "大全景", "extreme wide shot": "大全景", "ews": "大全景", "远景": "大全景",
+    "wide": "全景", "wide shot": "全景", "full": "全景", "full shot": "全景", "全身": "全景",
+    "medium full": "中全景", "medium full shot": "中全景", "cowboy": "中全景",
+    "medium": "中景", "medium shot": "中景", "半身": "中景",
+    "medium close": "近景", "medium close-up": "近景", "medium closeup": "近景", "mcu": "近景",
+    "close": "特写", "close-up": "特写", "closeup": "特写", "cu": "特写", "ecu": "特写", "脸部特写": "特写", "大特写": "特写",
+}
+_SHOT_SHORT_TEXT_FIELDS = ("angle", "mover", "transition")   # 视角 / 本镜什么在动 / 怎么转到下一镜
+_SHOT_SHORT_TEXT_LIMIT = 80
+
+
+def normalize_shot_size(value: Any) -> str | None:
+    """景别：枚举值原样，常见中英别名折算；空串 = 没写；不认识的抛 SpecError。"""
+
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if text in SHOT_SIZES:
+        return text
+    mapped = _SHOT_SIZE_ALIASES.get(text.lower())
+    if mapped:
+        return mapped
+    raise SpecError(f"size must be one of: {', '.join(SHOT_SIZES)} (got {text!r})")
+
 
 def _check_reference_target(
     target: str, shot: Mapping[str, Any], cast: Mapping[str, Any], *, has_prop: bool, label: str
@@ -787,6 +815,52 @@ def normalize_spec(
             else:
                 shot["speech_mode"] = cleaned_speech
 
+        # 分镜字段（2026-11-06）：size 枚举，angle / mover / transition 短文本，use_seconds 片中秒数 ≤ dur，
+        # audio_carry 上一镜台词的声音压到本镜（剪辑用）。都可选；空串等于没写。
+        if "size" in shot:
+            if shot.get("size") is not None and not isinstance(shot.get("size"), str):
+                raise SpecError(f"shot {shot_id}.size must be one of: {', '.join(SHOT_SIZES)}")
+            try:
+                cleaned_size = normalize_shot_size(shot.get("size"))
+            except SpecError as exc:
+                raise SpecError(f"shot {shot_id}.{exc}") from None
+            if cleaned_size is None:
+                shot.pop("size", None)
+            else:
+                shot["size"] = cleaned_size
+        for short_field in _SHOT_SHORT_TEXT_FIELDS:
+            if short_field not in shot:
+                continue
+            raw_short = shot.get(short_field)
+            if raw_short is None or (isinstance(raw_short, str) and not raw_short.strip()):
+                shot.pop(short_field, None)
+                continue
+            if not isinstance(raw_short, str):
+                raise SpecError(f"shot {shot_id}.{short_field} must be a short string")
+            cleaned_short = raw_short.strip()
+            if len(cleaned_short) > _SHOT_SHORT_TEXT_LIMIT:
+                raise SpecError(f"shot {shot_id}.{short_field} must be at most {_SHOT_SHORT_TEXT_LIMIT} characters")
+            shot[short_field] = cleaned_short
+        if "use_seconds" in shot:
+            use_raw = shot.get("use_seconds")
+            if use_raw is None:
+                shot.pop("use_seconds", None)
+            else:
+                if isinstance(use_raw, bool) or not isinstance(use_raw, (int, float)) or not math.isfinite(float(use_raw)):
+                    raise SpecError(f"shot {shot_id}.use_seconds must be a finite number of seconds")
+                use_value = float(use_raw)
+                if use_value < 0.5 or use_value > float(duration):
+                    raise SpecError(
+                        f"shot {shot_id}.use_seconds must be between 0.5 and dur ({int(duration)}) seconds"
+                    )
+                shot["use_seconds"] = round(use_value, 2)
+        if "audio_carry" in shot:
+            carry_raw = shot.get("audio_carry")
+            if carry_raw is None:
+                shot.pop("audio_carry", None)
+            elif not isinstance(carry_raw, bool):
+                raise SpecError(f"shot {shot_id}.audio_carry must be true or false")
+
         # 观众可见性 / 揭示保护（DESIGN §28）：withhold = [{fact, carrier?, until?}]。fact 是观众此刻还不能
         # 知道的事实，carrier 是会泄露它的载体（脸 / 戒指 / 台词），until 是从哪一镜起可以揭示（空 = 整集）。
         # until 要指向存在的镜，但它通常指向后面的镜，所以放到所有镜收集完之后再核对。
@@ -945,6 +1019,8 @@ validate_spec = normalize_spec
 
 
 __all__ = [
+    "SHOT_SIZES",
+    "normalize_shot_size",
     "SCENE_TYPES",
     "SpecError",
     "load_episode_spec",
