@@ -714,11 +714,24 @@ def _wrap_text(text: str, maximum_units: int) -> tuple[str, int]:
     if current:
         lines.append(current)
     if len(lines) > 2:
-        # Preserve all dialogue.  Smaller text is preferable to silently
-        # dropping a third line; ffmpeg will render the explicit newlines.
+        # Preserve all dialogue.  Prefer two balanced lines; when either half
+        # would be wider than the limit (a long single breath of dialogue),
+        # keep the greedy wrap's three-plus lines instead of letting the halves
+        # run off the edge of the frame.
         midpoint = max(1, math.ceil(len(units) / 2))
-        lines = [separator.join(units[:midpoint]), separator.join(units[midpoint:])]
+        halves = [separator.join(units[:midpoint]), separator.join(units[midpoint:])]
+        if all(sum(2 if ord(c) > 255 else 1 for c in half) <= maximum_units for half in halves):
+            lines = halves
     return "\n".join(lines), max(1, len(lines))
+
+
+def _chinese_units(font_size: float, width: int) -> int:
+    """一行中文能放的视觉单位（一个汉字 2 单位），跟英文同一口径：88% 画宽 ÷ 字号。
+
+    以前写死 38 单位（19 个字），跟字号无关：56 号字 19 个字就 1064px，竖屏 1080 宽上贴边、长句出画
+    （绘本那边早已改成按字号算，见 picturebook.assembly.subtitle_units）。"""
+
+    return max(8, min(38, int((width * 0.88) / max(1.0, float(font_size))) * 2))
 
 
 def _filter_path(path: Path) -> str:
@@ -844,7 +857,9 @@ def _subtitle_filters(
                 )
             )
         if language in {"bilingual", "zh"}:
-            chinese, chinese_lines = _wrap_text(str(line["zh"]), maximum_units=38)
+            chinese, chinese_lines = _wrap_text(
+                str(line["zh"]), maximum_units=_chinese_units(chinese_size, width)
+            )
             chinese_path = _filter_path(
                 _text_file(text_directory, f"{shot_id}.zh.{index}.txt", chinese)
             )

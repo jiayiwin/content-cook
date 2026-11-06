@@ -419,3 +419,31 @@ def test_failed_final_command_preserves_existing_delivery(tmp_path):
             assemble_episode(spec, font_path=font)
 
     assert final.read_bytes() == b"previous-approved-delivery"
+
+
+def test_chinese_subtitle_line_width_follows_font_size():
+    """中文每行字数跟字号走（88% 画宽）：56 号字在 1080 宽一行 16 个字，不再是写死的 19 个字贴边出画。"""
+
+    from storyvideo.assembly import _chinese_units, _wrap_text
+
+    assert _chinese_units(56, 1080) == 32
+    assert _chinese_units(46, 1080) == 38          # 小字号仍封顶在老上限
+    assert _chinese_units(96, 1080) == 18
+    wrapped, lines = _wrap_text("你到哪了？我爸说他马上到，你可别比他晚。", maximum_units=_chinese_units(56, 1080))
+    assert lines == 2 and all(len(row) <= 16 for row in wrapped.splitlines())
+
+
+def test_long_chinese_line_keeps_three_rows_instead_of_overflowing_halves():
+    """一口气的长台词：对半拆每半都超宽时保留三行，而不是两行撑出画面；对半放得下仍拆两行。"""
+
+    from storyvideo.assembly import _wrap_text
+
+    long_line = "这车上个月刚买的。小雨说你开飞车……我怕第一次见面，在你面前没面子。"   # 34 字
+    wrapped, lines = _wrap_text(long_line, maximum_units=32)
+    assert lines == 3 and "".join(wrapped.splitlines()) == long_line
+    assert all(len(row) <= 16 for row in wrapped.splitlines())
+    wrapped, lines = _wrap_text("一二三四五六七八九十一二三四五六七八九十一二", maximum_units=16)   # 21 字，对半 11 字超宽
+    assert lines == 3
+    # 英文按词换行不受影响
+    wrapped, lines = _wrap_text("aa bbbbbbbbb cc dddddddddd", maximum_units=14)
+    assert lines == 2

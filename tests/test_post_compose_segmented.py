@@ -334,7 +334,10 @@ def test_long_dialogue_and_narration_subtitles_wrap_instead_of_running_off_frame
     text_dir = Path(spec["output_root"]) / "manifests" / "subtitles"
     for name in ("S1.zh.0.txt", "vo1.zh.0.txt"):
         wrapped = (text_dir / name).read_text(encoding="utf-8")
-        assert wrapped.replace("\n", "") == long_line and wrapped.count("\n") == 1
+        # 360 宽的画面：老实现对半拆成两行各 18 字（≈540px）照样出画；现在按字号折，行数可以到三行，每行都比对半拆窄
+        rows = wrapped.split("\n")
+        assert wrapped.replace("\n", "") == long_line and len(rows) >= 2
+        assert max(len(r) for r in rows) < 18
     graph = _graph(spec)
     assert "text='这一句" not in graph and "line_spacing=" in graph
 
