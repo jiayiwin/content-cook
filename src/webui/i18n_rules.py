@@ -2958,6 +2958,9 @@ PATTERNS: list[tuple[str, str]] = [
     (r"^旁白 / 画面文字挂在的「(.+?)」不在时间线上（镜号不存在，或插卡没接到任何镜上）$",
      r'''"\1", which narration / on-screen text is attached to, is not on the timeline (no such shot, or the insert card never reaches a shot)'''),
     (r"^配乐「(.+?)」不是可读的音频文件：(.+)$", r'''Music track "\1" is not a readable audio file: \2'''),
+    # 配乐按镜号落位（2026-11-06）
+    (r"^配乐「(.+?)」的 start_shot「(.+?)」不在时间线上（镜号不存在）$", r'''Music track "\1": start_shot "\2" is not on the timeline (no such shot)'''),
+    (r"^配乐「(.+?)」的 end_shot「(.+?)」不在时间线上（镜号不存在）$", r'''Music track "\1": end_shot "\2" is not on the timeline (no such shot)'''),
     (r"^画面文字 notebook_text\[(\d+)\] 的 (at|until) 要是不小于 0 的秒数，现在是「(.*?)」$",
      r'''On-screen text notebook_text[\1]: \2 must be seconds ≥ 0, got "\3"'''),
     (r"^画面文字 notebook_text\[(\d+)\] 的 y 要是 0 到 1 之间的数，现在是「(.*?)」$",
