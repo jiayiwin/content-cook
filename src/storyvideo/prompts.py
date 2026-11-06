@@ -535,11 +535,12 @@ def _resolve_cast_ref(spec: Mapping[str, Any], ref: Any) -> tuple[Mapping[str, A
     return member, variant
 
 
-def cast_block_text(spec: Mapping[str, Any], ref: Any) -> str:
-    """一条 cast 引用进首帧提示词的正文：基底 block；带变体时接上 delta（句号衔接，不重复标点）。"""
+def cast_block_text(spec: Mapping[str, Any], ref: Any, *, near: bool = False) -> str:
+    """一条 cast 引用进首帧提示词的正文：基底 block；带变体时接上 delta（句号衔接，不重复标点）。
+    ``near=True``（本镜是近景 / 特写）且成员写了 ``block_close`` 时用近景版——地点块尤其需要：整段地点描述会把画面拉成全景。"""
 
     member, variant = _resolve_cast_ref(spec, ref)
-    block = str(member.get("block") or "")
+    block = str((member.get("block_close") if near and member.get("block_close") else member.get("block")) or "")
     delta = str((variant or {}).get("delta") or "").strip()
     if not delta:
         return block
@@ -706,12 +707,73 @@ def reference_roles_clause(spec: Mapping[str, Any], shot_id: str) -> str:
     return "".join(pieces) if zh else " ".join(pieces)
 
 
+# 分镜字段进编译（2026-11-06，对照专业分镜表）：size / angle 结构化成镜位句，mover 单独一句告诉模型画面里什么在动，
+# 近景 / 特写镜换用近景版地点块（整段地点描述会把画面拉成全景）。没写这些字段的镜一个字不变（金丝雀守着）。
+NEAR_SIZES = ("近景", "特写")
+_SIZE_EN = {"大全景": "extreme wide shot", "全景": "wide shot", "中全景": "medium full shot", "中景": "medium shot",
+            "近景": "medium close-up", "特写": "close-up"}
+
+
+def shot_is_near(shot: Mapping[str, Any]) -> bool:
+    """本镜声明了近景 / 特写。"""
+
+    return str(shot.get("size") or "").strip() in NEAR_SIZES
+
+
+def shot_position_clause(shot: Mapping[str, Any], zh: bool) -> str:
+    """首帧提示词的镜位句：有 size / angle 时先说景别和视角，再接原来的 shot 散文；都没写时与老写法逐字相同。"""
+
+    shot_text = str(shot.get("shot") or "")
+    art = str(shot.get("art") or "")
+    size = str(shot.get("size") or "").strip()
+    angle = str(shot.get("angle") or "").strip()
+    if not size and not angle:
+        return f"镜位：{shot_text}。{art} " if zh else f"SHOT: {shot_text}. {art} "
+    if zh:
+        head = "，".join(x.rstrip("。，；") for x in (size, angle, shot_text) if x)
+        return f"镜位：{head}。{art} "
+    head = ", ".join(x.rstrip(".,;") for x in (_SIZE_EN.get(size, size), angle, shot_text) if x)
+    return f"SHOT: {head}. {art} "
+
+
+def framing_clause(shot: Mapping[str, Any], zh: bool) -> str:
+    """视频提示词里的机位句（景别 + 视角）；没写返回空串。"""
+
+    size = str(shot.get("size") or "").strip()
+    angle = str(shot.get("angle") or "").strip()
+    if not size and not angle:
+        return ""
+    if zh:
+        return "机位：" + "，".join(x.rstrip("。，；") for x in (size, angle) if x) + "。"
+    return "Framing: " + ", ".join(x.rstrip(".,;") for x in (_SIZE_EN.get(size, size), angle) if x) + "."
+
+
+def mover_clause(shot: Mapping[str, Any], zh: bool) -> str:
+    """视频提示词里「本镜什么在动」那一句；没写返回空串。"""
+
+    mover = str(shot.get("mover") or "").strip()
+    if not mover:
+        return ""
+    mover = mover.rstrip("。.")
+    return f"画面里在动的：{mover}。" if zh else f"What moves in this shot: {mover}."
+
+
+def scene_anchor_text(spec: Mapping[str, Any], shot: Mapping[str, Any]) -> str:
+    """本镜用的地点块：近景 / 特写镜优先 shot.anchor_close → spec.scene_anchor_close，否则老路径 shot.anchor → spec.scene_anchor。"""
+
+    if shot_is_near(shot):
+        close = shot.get("anchor_close") or spec.get("scene_anchor_close")
+        if close:
+            return str(close)
+    return str(shot.get("anchor") or spec.get("scene_anchor") or "")
+
+
 def compile_frame_prompt(spec: Mapping[str, Any], shot_id: str) -> str:
     shot = _shot(spec, shot_id)
-    anchor = shot.get("anchor") or spec.get("scene_anchor")
-    parts = [str(spec.get("frame_style") or FRAME_STYLE), str(anchor or "")]
+    near = shot_is_near(shot)
+    parts = [str(spec.get("frame_style") or FRAME_STYLE), scene_anchor_text(spec, shot)]
     for cast_ref in shot.get("cast") or ():
-        parts.append(cast_block_text(spec, cast_ref))
+        parts.append(cast_block_text(spec, cast_ref, near=near))
     locks = lock_clause(spec, shot_id)
     if locks:
         parts.append(locks if _is_zh(spec) else locks + " ")
@@ -722,8 +784,7 @@ def compile_frame_prompt(spec: Mapping[str, Any], shot_id: str) -> str:
     parts.extend(
         [
             _visual_style_clause(spec, zh),
-            (f"镜位：{shot.get('shot', '')}。{shot.get('art', '')} " if zh
-             else f"SHOT: {shot.get('shot', '')}. {shot.get('art', '')} "),
+            shot_position_clause(shot, zh),   # 有 size / angle 先说景别与视角；没写时与老写法逐字相同
             entry_head,  # 首帧就是入口那一刻
             (axis + " ") if axis else "",   # 机位在轴线哪一侧、谁占画面哪边（DESIGN §22）
             (withhold + " ") if withhold else "",   # 观众此刻不能知道的事实与它的载体（DESIGN §28）
@@ -811,7 +872,9 @@ def video_prompt_parts(spec: Mapping[str, Any], shot_id: str) -> dict[str, Any]:
         "entry": entry_text,
         "entry_head": entry_head,
         "axis": axis_clause(spec, shot, zh),
+        "framing": framing_clause(shot, zh),   # 景别 + 视角（分镜字段，2026-11-06）；没写 = 空串
         "motion": str(shot.get("motion") or ""),
+        "mover": mover_clause(shot, zh),       # 本镜什么在动；没写 = 空串
         "beats": _beats_block(shot, zh).strip(),
         "dialogue_block": dialogue_block,
         "lines": _dialogue_lines(spec, shot, zh=zh),
@@ -871,8 +934,10 @@ def compile_video_prompt(spec: Mapping[str, Any], shot_id: str) -> str:
     return (
         parts["entry_head"]
         + (parts["axis"] + " " if parts["axis"] else "")
+        + (parts["framing"] + " " if parts.get("framing") else "")
         + parts["motion"]
         + (" " + parts["beats"] if parts["beats"] else "")
+        + (" " + parts["mover"] if parts.get("mover") else "")
         + parts["dialogue_block"]
         + (" " + parts["camera"] if parts["camera"] else "")
         + parts["sfx_line"]

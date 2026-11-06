@@ -680,6 +680,8 @@ def normalize_spec(
         _check_member_key(name, f"cast.{name}")
         if not isinstance(definition, Mapping):
             raise SpecError(f"cast.{name} must be an object")
+        if definition.get("block_close") is not None and not isinstance(definition.get("block_close"), str):
+            raise SpecError(f"cast.{name}.block_close must be a string (near-shot version of block)")
         cast_names.add(name)
         member: dict[str, Any] | None = None
         # 角色锚图：spec 里存相对项目根的路径（项目目录整体搬走也不失效）；这里在
@@ -717,6 +719,9 @@ def normalize_spec(
         if member is not None:
             normalized["cast"] = dict(normalized["cast"])
             normalized["cast"][name] = member
+
+    if normalized.get("scene_anchor_close") is not None and not isinstance(normalized.get("scene_anchor_close"), str):
+        raise SpecError("scene_anchor_close must be a string (near-shot version of scene_anchor)")
 
     raw_shots = normalized.get("shots")
     if not isinstance(raw_shots, list) or not raw_shots:
@@ -854,6 +859,8 @@ def normalize_spec(
                         f"shot {shot_id}.use_seconds must be between 0.5 and dur ({int(duration)}) seconds"
                     )
                 shot["use_seconds"] = round(use_value, 2)
+        if shot.get("anchor_close") is not None and not isinstance(shot.get("anchor_close"), str):
+            raise SpecError(f"shot {shot_id}.anchor_close must be a string (near-shot version of the location block)")
         if "audio_carry" in shot:
             carry_raw = shot.get("audio_carry")
             if carry_raw is None:

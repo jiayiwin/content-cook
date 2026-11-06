@@ -77,6 +77,8 @@ def render_minimax_h3(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
     zh = bool(parts.get("zh"))
     ids = _speaker_ids(spec)
     picture: list[str] = []
+    if parts.get("framing"):
+        picture.append(parts["framing"])   # 景别 + 视角（分镜字段）
     if parts.get("camera"):
         picture.append(parts["camera"])
     if parts.get("entry"):
@@ -87,6 +89,8 @@ def render_minimax_h3(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
         picture.append(parts["motion"])
     if parts.get("beats"):
         picture.append(parts["beats"])
+    if parts.get("mover"):
+        picture.append(parts["mover"])   # 本镜什么在动
     for line in parts.get("lines") or ():
         sid = ids.get(str(line.get("who") or ""), "S1")
         name = line.get("name") or line.get("who") or ("说话人" if zh else "the speaker")
@@ -137,6 +141,8 @@ def render_minimax_h3(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
 def render_seedance(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
     zh = bool(parts.get("zh"))
     out: list[str] = []
+    if parts.get("framing"):
+        out.append(parts["framing"])   # 景别 + 视角（分镜字段）
     if parts.get("entry"):
         out.append(("开场：" if zh else "Opening: ") + parts["entry"])
     if parts.get("axis"):
@@ -145,6 +151,8 @@ def render_seedance(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
         out.append(parts["motion"])
     if parts.get("beats"):
         out.append(parts["beats"])
+    if parts.get("mover"):
+        out.append(parts["mover"])   # 本镜什么在动
     for line in parts.get("lines") or ():
         name = line.get("name") or line.get("who") or ("说话人" if zh else "the speaker")
         manner = _join([str(line.get("tone") or ""), str(line.get("voice") or "")], "，" if zh else ", ")
