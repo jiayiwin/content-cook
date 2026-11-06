@@ -682,6 +682,8 @@ def normalize_spec(
             raise SpecError(f"cast.{name} must be an object")
         if definition.get("block_close") is not None and not isinstance(definition.get("block_close"), str):
             raise SpecError(f"cast.{name}.block_close must be a string (near-shot version of block)")
+        if definition.get("continuity") is not None and not isinstance(definition.get("continuity"), str):
+            raise SpecError(f"cast.{name}.continuity must be a string (what must stay the same across this episode)")
         cast_names.add(name)
         member: dict[str, Any] | None = None
         # 角色锚图：spec 里存相对项目根的路径（项目目录整体搬走也不失效）；这里在

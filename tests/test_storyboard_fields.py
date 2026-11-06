@@ -135,3 +135,25 @@ def test_system_prompt_uses_storyboard_rules_not_fill_the_clock():
     assert "运镜是重音" not in prompt
     # 契约规则（12）仍在，且排在 13 之前
     assert prompt.index("12. ") < prompt.index("13. 每一镜")
+
+
+# ---------------------------------------------------------------------------- 角色清单与连续性
+
+
+def test_cast_schema_and_rule_ask_for_close_block_and_continuity():
+    cast_props = G.DRAFT_JSON_SCHEMA["properties"]["cast"]["additionalProperties"]["properties"]
+    assert cast_props["block_close"]["type"] == "string" and cast_props["continuity"]["type"] == "string"
+    prompt = G.build_system_prompt(camera_profile="classic_film", prompt_language="zh")
+    assert "9. cast 里每个角色/场景给四样" in prompt
+    assert "block_close（近景 / 特写镜用" in prompt and "continuity（本集连续性" in prompt
+
+
+def test_cast_continuity_is_kept_and_type_checked():
+    spec = _spec()
+    spec["cast"]["lin"]["continuity"] = "全集戴同一副圆框眼镜；S4 起右手缠纱布"
+    spec["cast"]["lin"]["block_close"] = "林小满的脸：圆框眼镜，左眉一颗小痣。"
+    out = normalize_spec(copy.deepcopy(spec), project_root=ROOT)
+    assert out["cast"]["lin"]["continuity"].startswith("全集戴同一副")
+    spec["cast"]["lin"]["continuity"] = ["x"]
+    with pytest.raises(SpecError, match=r"cast\.lin\.continuity"):
+        normalize_spec(spec, project_root=ROOT)
