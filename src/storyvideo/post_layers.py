@@ -353,6 +353,32 @@ def music_tracks(spec: Mapping[str, Any], *, project_root: Path | None = None) -
     return out
 
 
+def resolve_music_anchors(tracks: list[dict[str, Any]], items: Sequence["TimelineItem"]) -> list[dict[str, Any]]:
+    """配乐条目按镜号定位（2026-11-06）：``start_shot`` / ``end_shot`` 写镜号，起点落在那一镜开头（可加 ``start_offset`` 秒）、
+    终点落在那一镜结尾（可加 ``end_offset`` 秒，负数提前）。每集镜长不同，按秒写的 start / end 一换集就错位；
+    写了镜号的条目以镜号为准，没写的照旧按秒。镜号不在时间线上报错，不默默铺到 0 秒。"""
+
+    for row in tracks:
+        start_shot = str(row.get("start_shot") or "").strip()
+        end_shot = str(row.get("end_shot") or "").strip()
+        if not start_shot and not end_shot:
+            continue
+        if row.get("missing"):
+            continue
+        if start_shot:
+            try:
+                row["start"] = absolute_time(items, start_shot, float(row.get("start_offset") or 0.0))
+            except PostLayerError:
+                raise PostLayerError(f"配乐「{row['label']}」的 start_shot「{start_shot}」不在时间线上（镜号不存在）") from None
+        if end_shot:
+            item = next((x for x in items if x.item_id == end_shot), None)
+            if item is None:
+                raise PostLayerError(f"配乐「{row['label']}」的 end_shot「{end_shot}」不在时间线上（镜号不存在）")
+            end = item.start + item.duration + float(row.get("end_offset") or 0.0)
+            row["end"] = end if end > row["start"] else None
+    return tracks
+
+
 def _speech_spans(items: Sequence["TimelineItem"], spec: Mapping[str, Any], vo_rows: Sequence[Mapping[str, Any]],
                   dub_sched: Sequence[Mapping[str, Any]]) -> list[tuple[float, float]]:
     """有人说话的时间段：有台词的镜整段 + 旁白句 + 配音句。配乐在这些段里压低。"""
@@ -1489,7 +1515,7 @@ def compose_post(
         vo_mixed.append((row, vo_start))
     mixed_rows = [row for row, _ in vo_mixed]
     dub_sched, dub_overflow = _dub_schedule(items, dub_rows)
-    tracks = music_tracks(spec, project_root=project_root)
+    tracks = resolve_music_anchors(music_tracks(spec, project_root=project_root), items)   # 写了镜号的配乐按镜号落位
     music_rows = [m for m in tracks if not m["missing"] and m["start"] < timeline_end]
     music_missing = [m["label"] for m in tracks if m["missing"]]
     music_skipped = [{"label": m["label"], "start": m["start"], "reason": f"start = {m['start']:g}s 不早于片尾 {timeline_end:.2f}s，没有铺进成片"}

@@ -821,7 +821,8 @@ def normalize_spec(
                 shot["speech_mode"] = cleaned_speech
 
         # 分镜字段（2026-11-06）：size 枚举，angle / mover / transition 短文本，use_seconds 片中秒数 ≤ dur，
-        # audio_carry 上一镜台词的声音压到本镜（剪辑用）。都可选；空串等于没写。
+        # cut_in 片中从源片第几秒起用（不写 = 按开口静音自动掐头），audio_carry 上一镜台词的声音压到本镜（剪辑用）。
+        # 都可选；空串等于没写。
         if "size" in shot:
             if shot.get("size") is not None and not isinstance(shot.get("size"), str):
                 raise SpecError(f"shot {shot_id}.size must be one of: {', '.join(SHOT_SIZES)}")
@@ -859,6 +860,17 @@ def normalize_spec(
                         f"shot {shot_id}.use_seconds must be between 0.5 and dur ({int(duration)}) seconds"
                     )
                 shot["use_seconds"] = round(use_value, 2)
+        if "cut_in" in shot:
+            cut_raw = shot.get("cut_in")
+            if cut_raw is None:
+                shot.pop("cut_in", None)
+            else:
+                if isinstance(cut_raw, bool) or not isinstance(cut_raw, (int, float)) or not math.isfinite(float(cut_raw)):
+                    raise SpecError(f"shot {shot_id}.cut_in must be a finite number of seconds")
+                cut_value = float(cut_raw)
+                if cut_value < 0 or cut_value + float(shot.get("use_seconds") or 0.5) > float(duration) + 1e-9:
+                    raise SpecError(f"shot {shot_id}.cut_in must leave room for use_seconds inside dur ({int(duration)})")
+                shot["cut_in"] = round(cut_value, 2)
         if shot.get("anchor_close") is not None and not isinstance(shot.get("anchor_close"), str):
             raise SpecError(f"shot {shot_id}.anchor_close must be a string (near-shot version of the location block)")
         if "audio_carry" in shot:

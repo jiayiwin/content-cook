@@ -55,6 +55,59 @@ class _Clip:
     duration_seconds: float
 
 
+@dataclass(frozen=True)
+class _Carry:
+    """上一镜留给下一镜的声音：源片、源片时间轴上的起止、跟着过来的台词与（相对 carry 起点的）字幕窗。"""
+
+    source: Path
+    start_seconds: float
+    end_seconds: float
+    lines: tuple[Mapping[str, Any], ...]
+    windows: tuple[tuple[float, float], ...]
+
+    @property
+    def length_seconds(self) -> float:
+        return self.end_seconds - self.start_seconds
+
+
+def _split_carry(
+    *,
+    source: Path,
+    lines: Sequence[Mapping[str, Any]],
+    windows: Sequence[tuple[float, float]],
+    segments: Sequence[tuple[float, float]],
+    cut_seconds: float,
+    effective_duration: float,
+    source_duration: float,
+) -> tuple[list[Mapping[str, Any]], list[tuple[float, float]], _Carry | None]:
+    """片中只用 ``effective_duration`` 秒：字幕窗落在截掉那段里的台词留给下一镜（audio_carry），其余留在本镜并夹到镜尾。
+    返回 (留下的台词, 它们的窗, 给下一镜的 carry 或 None)。"""
+
+    kept_lines: list[Mapping[str, Any]] = []
+    kept_windows: list[tuple[float, float]] = []
+    carried_lines: list[Mapping[str, Any]] = []
+    carried_windows: list[tuple[float, float]] = []
+    for line, (start, end) in zip(lines, windows):
+        # 字幕窗是按两段人声的中点切的，窗头会比开口早一点：看窗的中点落在哪边，不看窗头
+        if (start + end) / 2 >= effective_duration - 1e-6:
+            carried_lines.append(line)
+            carried_windows.append((max(0.0, start - effective_duration), end - effective_duration))
+        else:
+            kept_lines.append(line)
+            kept_windows.append((start, min(end, effective_duration)))
+    carry_start = cut_seconds + effective_duration
+    speech_tail = max((end for _, end in segments if end > carry_start), default=None)
+    candidates = [speech_tail + _CARRY_TAIL_SECONDS if speech_tail is not None else 0.0]
+    candidates.extend(cut_seconds + effective_duration + end for _, end in carried_windows)
+    carry_end = min(source_duration, max(candidates))
+    if carry_end - carry_start < _CARRY_MIN_SECONDS:
+        return kept_lines, kept_windows, None
+    return kept_lines, kept_windows, _Carry(
+        source=source, start_seconds=carry_start, end_seconds=carry_end,
+        lines=tuple(carried_lines), windows=tuple(carried_windows),
+    )
+
+
 _SHOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _RESOLUTION = re.compile(r"^([1-9][0-9]{2,3})p$", re.IGNORECASE)
 _DIMENSIONS = re.compile(r"^([1-9][0-9]{2,4})\s*[xX]\s*([1-9][0-9]{2,4})$")
@@ -76,6 +129,12 @@ _SPEECH_DB = -34.0
 _MIN_SPEECH_RUN = 3
 _SPEECH_KEEP_SECONDS = 0.35
 _MAX_TRIM_FRACTION = 0.45
+# 分镜字段进剪辑（2026-11-06）：use_seconds 让一镜在片中比生成时长短（反应镜 / 插镜只用 1–3 秒）；
+# audio_carry 把上一镜没放完的台词声音压到本镜画面上（L-cut），字幕一起跟过来。
+_CARRY_TAIL_SECONDS = 0.25     # 上一镜最后一段人声之后再多带一点，不把尾音切生硬
+_CARRY_OWN_GAIN = 0.35         # 被压过声音的本镜自己的原声留多少
+_CARRY_FADE_SECONDS = 0.2
+_CARRY_MIN_SECONDS = 0.05
 
 
 def _tail(value: str | None, limit: int = 1000) -> str:
@@ -1204,11 +1263,16 @@ def assemble_episode(
             text_directory = temporary / "subtitles"
             text_directory.mkdir()
 
+            pending_carry: _Carry | None = None
             for shot, source, source_info in sources:
                 shot_id = str(shot["id"])
                 lines = list(shot["lines"])
                 planned_duration = float(shot["dur"])
                 usable_duration = min(planned_duration, source_info.duration_seconds)
+                # 上一镜留下的声音只给声明了 audio_carry 的镜；没声明就丢掉（上一镜本来就按 use_seconds 收了）
+                carry = pending_carry if shot.get("audio_carry") is True else None
+                pending_carry = None
+                explicit_cut = shot.get("cut_in")
                 envelope: list[tuple[float, float]] = []
                 if lines and (trim_head_fn is None or speech_segments_fn is None):
                     envelope = _speech_envelope(
@@ -1228,31 +1292,56 @@ def assemble_episode(
                 else:
                     cut_seconds = 0.0
                     segments = []
+                if explicit_cut is not None:
+                    cut_seconds = float(explicit_cut)   # 分镜表写明的入点压过按静音自动掐头
                 if not math.isfinite(cut_seconds) or not 0 <= cut_seconds < usable_duration:
                     raise AssemblyError(
                         f"shot {shot_id} head trim is outside its usable duration: "
                         f"{cut_seconds!r}"
                     )
-                effective_duration = usable_duration - cut_seconds
+                full_duration = usable_duration - cut_seconds
+                effective_duration = full_duration
+                if shot.get("use_seconds") is not None:
+                    effective_duration = min(full_duration, float(shot["use_seconds"]))   # 片中只用这么长
                 if effective_duration <= crossfade_seconds and len(shots) > 1:
                     raise AssemblyError(
                         f"shot {shot_id} is not longer than the {crossfade_seconds:.3f}s crossfade"
                     )
+                # 字幕窗先按整段可用素材算（人声落在哪就是哪），再决定哪些台词随 use_seconds 截掉的那段去下一镜
                 windows = _line_windows(
                     segments,
                     cut_seconds=cut_seconds,
-                    duration_seconds=effective_duration,
+                    duration_seconds=full_duration,
                     line_count=len(lines),
                 )
                 explicit_windows = _explicit_subtitle_windows(
                     lines,
                     cut_seconds=cut_seconds,
-                    duration_seconds=effective_duration,
+                    duration_seconds=full_duration,
                 )
                 if subtitle_display == "speech" and explicit_windows is not None:
                     windows = explicit_windows
                 if subtitle_display == "full_shot":
                     windows = [(0.0, effective_duration) for _line in lines]
+                if effective_duration < full_duration - 1e-6 and lines:
+                    lines, windows, pending_carry = _split_carry(
+                        source=source, lines=lines, windows=windows, segments=segments,
+                        cut_seconds=cut_seconds, effective_duration=effective_duration,
+                        source_duration=source_info.duration_seconds,
+                    )
+                carry_length = 0.0
+                if carry is not None:
+                    carry_length = min(carry.length_seconds, effective_duration)
+                    if carry_length < _CARRY_MIN_SECONDS:
+                        carry = None
+                if carry is not None:
+                    # 上一镜跟过来的台词字幕排在前面（它们的声音也在前面），窗夹进本镜时长
+                    lines = [*carry.lines, *lines]
+                    windows = [
+                        *[(max(0.0, start), min(carry_length, end)) for start, end in carry.windows if start < carry_length],
+                        *windows,
+                    ]
+                    lines = lines[: len(windows)] if len(windows) < len(lines) else lines
                 video_filters = [
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease",
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black",
@@ -1288,18 +1377,35 @@ def assemble_episode(
                     )
                 )
                 rendered = temporary / f"{shot_id}.mp4"
+                command: list[str] = [
+                    ffmpeg,
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-ss",
+                    f"{cut_seconds:.3f}",
+                    "-i",
+                    str(source),
+                ]
+                if carry is not None:
+                    # L-cut：上一镜没放完的台词声音压在本镜画面上，本镜自己的原声压低，尾部淡出
+                    fade_start = max(0.0, carry_length - _CARRY_FADE_SECONDS)
+                    command.extend([
+                        "-ss", f"{carry.start_seconds:.3f}", "-t", f"{carry_length:.3f}", "-i", str(carry.source),
+                        "-filter_complex",
+                        (
+                            f"[0:v]{','.join(video_filters)}[v];"
+                            f"[0:a]volume={_CARRY_OWN_GAIN:g}[own];"
+                            f"[1:a]afade=t=out:st={fade_start:.3f}:d={_CARRY_FADE_SECONDS:g}[tail];"
+                            f"[own][tail]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
+                        ),
+                        "-map", "[v]", "-map", "[a]",
+                    ])
+                else:
+                    command.extend(["-vf", ",".join(video_filters)])
                 _run(
                     [
-                        ffmpeg,
-                        "-y",
-                        "-loglevel",
-                        "error",
-                        "-ss",
-                        f"{cut_seconds:.3f}",
-                        "-i",
-                        str(source),
-                        "-vf",
-                        ",".join(video_filters),
+                        *command,
                         "-r",
                         f"{fps:g}",
                         "-pix_fmt",
