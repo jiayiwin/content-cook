@@ -1297,6 +1297,148 @@ def get_craft_review(episode_id: str) -> dict[str, Any]:
     }
 
 
+# ---- 看帧自检：一镜一次带图的文本模型请求，核对单由程序出（storyvideo/vision_check.py）
+
+class VisionCheckRequest(BaseModel):
+    gate: str = "frames"
+    # 只检这几镜；不给 = 整集。界面把确认框里列出的那几镜原样传回来，发出去的请求数不会比确认的多
+    shots: list[str] | None = None
+    # True = 只检没检过 / 已过时 / 上次失败的；False = 给定范围里有图的都重检
+    only_pending: bool = True
+
+
+VISION_GATE_MESSAGE = "gate 只能是 frames（首帧）或 videos（视频）"
+
+
+def _vision_cost_note(count: int) -> str:
+    from genkit import local as local_mod
+    from storyvideo.vision_check import REMOTE_COST_NOTE
+
+    return local_mod.cost_note_for("text", count, REMOTE_COST_NOTE.format(n=count))
+
+
+def _vision_blocker() -> str:
+    """现在能不能发带图的请求：能 = 空串；不能 = 一句人话（没配文本模型 / 文本来源不带图）。只看本地配置，不联网。"""
+
+    from storyvideo import scriptgen
+
+    from ..deps import NO_TEXT_MODEL
+
+    if not scriptgen.text_model_available():
+        return NO_TEXT_MODEL
+    return scriptgen.image_input_problem() or ""
+
+
+def _vision_error_text(exc: BaseException) -> str:
+    """一镜失败的原因 → 人话：自己抛的中文原样；服务商的英文原话前面加一句分类（余额 / 限流 / 超时…），原话留在括号里。"""
+
+    from genkit.logmask import mask
+
+    from ..humanize import classify_failure
+
+    raw = mask(str(exc).strip() or type(exc).__name__)[:400]
+    if any("一" <= ch <= "鿿" for ch in raw):
+        return raw
+    return f"{classify_failure(f'{type(exc).__name__}: {raw}')['label']}（{raw}）"
+
+
+def _run_vision_check(episode_id: str, gate: str, shot_ids: list[str]) -> dict[str, Any]:
+    from storyvideo import vision_check as VC
+
+    from .. import tasks
+    from ..deps import all_failed_message
+
+    task_id = tasks.current_task_id()
+
+    def progress(done: int, total: int) -> None:
+        if task_id:
+            tasks.note(task_id, progress={"done": done, "total": total})
+
+    result = VC.run_check(episode_id, gate, shot_ids, project_root=PROJECT_ROOT, progress=progress,
+                          error_text=_vision_error_text)
+    reason = all_failed_message(result, unit="镜", done_key="checked")
+    if reason:
+        raise VC.VisionCheckError(reason)   # 一镜都没检成：任务记 failed（逐镜原因已经落在 manifest 里）
+    return {"gate": gate, "requests": result["total"], "checked": len(result["checked"]), "failed": result["failed"],
+            "fail_count": result["problems"]}
+
+
+@router.post("/api/episodes/storyvideo/{episode_id}/vision-check")
+def start_vision_check(episode_id: str, req: VisionCheckRequest | None = None) -> dict[str, Any]:
+    """看帧自检：后台任务 ``vision-check``，**每镜发 1 次**带图的文本模型请求（视频的几帧在同一次请求里）。
+
+    返回 ``{task_id, cost_note, shots, requests}``——``shots`` 就是这次真的会检的镜。gate 不认识 / 镜号不存在 /
+    没配文本模型 / 文本来源不带图 / 没有可检的镜都是 400，已经在跑 409。不进账本、不改 spec、不记重拍，
+    结果写在 manifests/vision_check.json，制作中的项目也能检。
+    """
+
+    from storyvideo import vision_check as VC
+
+    from .. import tasks
+
+    req = req or VisionCheckRequest()
+    if req.gate not in VC.GATES:
+        raise HTTPException(400, VISION_GATE_MESSAGE)
+    try:
+        spec = load_storyvideo_spec(episode_id, project_root=PROJECT_ROOT)
+    except SpecError as exc:
+        raise HTTPException(404, spec_not_found_detail(exc, episode_id)) from exc
+    if req.shots is not None:
+        known = {str(s.get("id")) for s in spec.get("shots", ()) if isinstance(s, dict)}
+        unknown = [s for s in req.shots if s not in known]
+        if unknown:
+            raise HTTPException(400, f"没有这些镜次：{'、'.join(unknown)}")
+    blocker = _vision_blocker()
+    if blocker:
+        raise HTTPException(400, blocker)
+    if req.gate == "videos" and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        raise HTTPException(400, VC.NO_FFMPEG_MESSAGE)
+    shot_ids = VC.targets(spec, req.gate, req.shots, only_pending=req.only_pending)
+    if not shot_ids:
+        raise HTTPException(400, VC.NOTHING_TO_CHECK.format(what=VC.GATE_LABELS[req.gate]))
+    try:
+        task_id = tasks.start(VC.TASK_KIND, episode_id, lambda: _run_vision_check(episode_id, req.gate, shot_ids),
+                              params={"gate": req.gate, "shots": shot_ids}, module="drama")
+    except tasks.TaskBusy as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"task_id": task_id, "cost_note": _vision_cost_note(len(shot_ids)), "shots": shot_ids, "requests": len(shot_ids)}
+
+
+@router.get("/api/episodes/storyvideo/{episode_id}/vision-check")
+def get_vision_check(episode_id: str, gate: str = "frames", shot: str | None = None) -> dict[str, Any]:
+    """看帧自检的现状：逐镜的状态与明细、过时提示、两种批量各会检哪几镜（各自的成本说明）、判为不符的条目变成的问题卡。
+    ``shot`` 给了就只看这一镜。只读，不花钱。形状跟审稿接口对齐（review / stale / note / problems / cost_note / task_id），
+    前端共用同一张卡。"""
+
+    from storyvideo import vision_check as VC
+
+    from .. import tasks
+    from ..problems import problem_cards
+
+    if gate not in VC.GATES:
+        raise HTTPException(400, VISION_GATE_MESSAGE)
+    try:
+        spec = load_storyvideo_spec(episode_id, project_root=PROJECT_ROOT)
+    except SpecError as exc:
+        raise HTTPException(404, spec_not_found_detail(exc, episode_id)) from exc
+    state = VC.check_state(spec, gate, shot)
+    plans = {name: {"shots": ids, "cost_note": _vision_cost_note(len(ids))} for name, ids in state["plans"].items()}
+    blocker = _vision_blocker()
+    return {
+        "gate": gate,
+        "review": state["review"],
+        "stale": state["stale"],
+        # 发不了带图请求时，横幅先说这件事（去哪配），而不是「结果过时」——照着点「重新检」只会拿到 400
+        "note": blocker or state["note"],
+        "blocked": bool(blocker),
+        "shots": state["shots"],
+        "plans": plans,
+        "cost_note": (plans["pending"] if plans["pending"]["shots"] else plans["all"])["cost_note"],
+        "problems": problem_cards(state["warnings"]),
+        "task_id": tasks.active_task_id(VC.TASK_KIND, episode_id),
+    }
+
+
 @router.post("/api/episodes/storyvideo/{episode_id}/prepare")
 def prepare_storyvideo_episode(episode_id: str, force: bool = False) -> dict[str, Any]:
     """锁定草稿，冻结进 manifests/episode.snapshot.json。不花钱，local-only——

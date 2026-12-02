@@ -9,19 +9,21 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from ..providers import (
+    ImageInput,
     ImageRequest,
     ProviderCommandError,
     ProviderRateLimited,
     ProviderRejected,
+    ProviderUnsupported,
     QuotaExhausted,
     TaskState,
     TaskSubmission,
     TaskType,
 )
-from .base import Adapter, token_path
+from .base import NO_IMAGE_INPUT_MESSAGE, Adapter, token_path
 
 _SIZE_BY_RATIO = {"9:16": "1024x1536", "16:9": "1536x1024", "1:1": "1024x1024", "3:4": "1024x1536", "4:3": "1536x1024"}
 
@@ -119,17 +121,46 @@ def _mentions_stream(exc: Exception) -> bool:
     return getattr(exc, "status_code", None) in (400, 422) and "stream" in str(exc).lower()
 
 
+# 带图请求被网关拒掉、报错里又提到图片 / 多模态：多半是这个模型不收图片（纯文本模型，或网关没开多模态）
+_IMAGE_WORDS = ("image", "vision", "multimodal", "multi-modal", "modalit", "图片", "图像", "多模态")
+
+
+def _has_images(kwargs: Mapping[str, Any]) -> bool:
+    messages = kwargs.get("messages") or ()
+    return bool(messages) and isinstance(messages[-1].get("content"), list)
+
+
+def _translate_chat(exc: Exception, kwargs: Mapping[str, Any]) -> Exception:
+    """对话请求的错误翻译：带了图、网关用 400 / 404 / 415 / 422 拒绝且原话提到图片时，说成「这个模型不支持看图」
+    （服务商原话留在括号里，万一其实是图太大之类也看得出来）；其余照旧走 :func:`_translate`。"""
+
+    if (_has_images(kwargs) and getattr(exc, "status_code", None) in (400, 404, 415, 422)
+            and any(word in str(exc).lower() for word in _IMAGE_WORDS)):
+        return ProviderUnsupported(f"{NO_IMAGE_INPUT_MESSAGE}（服务商原话：{str(exc)[:300]}）")
+    return _translate(exc, "chat.completions")
+
+
 class OpenAIChat(OpenAIBase):
     name = "openai_chat"
+    supports_image_input = True
 
     def complete(self, system_prompt: str, user_prompt: str, *, json_mode: bool = True, temperature: float = 0.7,
-                 timeout: float = 180.0, model: str | None = None, stream: bool = True) -> tuple[str, dict[str, Any]]:
+                 timeout: float = 180.0, model: str | None = None, stream: bool = True,
+                 images: Sequence[ImageInput] | None = None) -> tuple[str, dict[str, Any]]:
         """默认流式接收：只拼正文（``delta.content``），推理片段（``reasoning_content``）只用来保持连接不超时。
-        网关明确不接受流式参数（400 且报错提到 stream）时退回一次性请求；网关忽略 stream、直接回整包也照收。"""
+        网关明确不接受流式参数（400 且报错提到 stream）时退回一次性请求；网关忽略 stream、直接回整包也照收。
 
+        ``images`` 可选：给了就把用户消息写成多模态内容（一段文字 + 每张图一个 ``image_url`` 部件，图是 data URL）——
+        chat.completions 的标准多模态消息形状，官方 SDK 原样透传。不给 = 请求体与以前一字不差。
+        模型不收图片时网关会拒绝，翻成 ``ProviderUnsupported``。"""
+
+        user_content: Any = user_prompt
+        if images:
+            user_content = [{"type": "text", "text": user_prompt},
+                            *({"type": "image_url", "image_url": {"url": image.as_data_url()}} for image in images)]
         kwargs: dict[str, Any] = {
             "model": self.pick_model(model),
-            "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
+            "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_content}],
             "temperature": temperature,
             "timeout": timeout,
         }
@@ -143,7 +174,7 @@ class OpenAIChat(OpenAIBase):
         try:
             completion = self.client.chat.completions.create(**kwargs)
         except Exception as exc:  # noqa: BLE001
-            raise _translate(exc, "chat.completions") from exc
+            raise _translate_chat(exc, kwargs) from exc
         return _from_completion(completion)
 
     def _complete_stream(self, kwargs: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -157,7 +188,7 @@ class OpenAIChat(OpenAIBase):
                 break
             except Exception as exc:  # noqa: BLE001
                 if not _mentions_stream(exc):
-                    raise _translate(exc, "chat.completions") from exc
+                    raise _translate_chat(exc, kwargs) from exc
                 if index == len(attempts) - 1:
                     raise _StreamUnsupported() from exc
                 # 有的网关认 stream、不认 stream_options（用量统计）：去掉它再试一次
@@ -198,6 +229,15 @@ class OpenAIChat(OpenAIBase):
             return json.loads(cleaned), meta
         except ValueError as exc:
             raise ValueError(f"model did not return JSON: {text[:300]}") from exc
+
+    def complete_json_with_images(self, system_prompt: str, user_prompt: str, images: Sequence[ImageInput],
+                                  **kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        """带图的 JSON 请求（看帧自检）：一次请求里可以带多张图。图必须是 ``ImageInput``——只有字节，没有路径。"""
+
+        images = list(images or ())
+        if not images or any(not isinstance(image, ImageInput) for image in images):
+            raise ValueError("images must be a non-empty list of ImageInput")
+        return self.complete_json(system_prompt, user_prompt, images=images, **kw)
 
     def ping(self) -> str:
         text, meta = self.complete("你只回答 OK。", "回复 OK", json_mode=False, timeout=60.0)

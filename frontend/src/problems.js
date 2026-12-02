@@ -4,7 +4,7 @@
 // 各页原先各抄几个键，后端分类器落到没抄的那个键时，pill 上就直接显示 screenplay 这种字面量。
 // 值保持中文（同时是字典 key），渲染时 t() 翻译。
 export const PROBLEM_KINDS = {
-  craft: '工艺', genre: '题材', pairing: '搭配', form: '形态', book: '绘本', image: '出图',
+  vision: '看帧', craft: '工艺', genre: '题材', pairing: '搭配', form: '形态', book: '绘本', image: '出图',
   clip: '单条视频', podcast: '播客', withhold: '揭示', contract: '契约', screenplay: '剧本',
   dialogue: '台词', continuity: '连续性', performance: '表演', camera: '镜头', timing: '时长',
   text: '正文', overlay: '遮挡区', reference: '参考图', publish: '发布稿', other: '其他',

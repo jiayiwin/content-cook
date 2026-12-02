@@ -34,6 +34,7 @@ export const KIND_LABELS = {
   'pb-assemble': '绘本装配',
   'genre-review': '按题材审稿',
   'craft-review': '工艺审稿',
+  'vision-check': '看帧自检',
   'pc-review': '播客审稿',
   'sc-draft': '台词起草',
   'sc-review': '台词审稿',

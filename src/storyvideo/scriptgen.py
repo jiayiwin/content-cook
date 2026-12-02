@@ -580,12 +580,46 @@ def _call_openai_proxy(
     return structured, None, total_tokens
 
 
+IMAGE_INPUT_NEEDS_SETTINGS = (
+    "看图要用「模型设置」里的文本模型：.env 里的代理这条路不带图——在「模型设置」里给「剧本文本」配一个支持图片输入的模型"
+)
+
+
+def image_input_problem() -> str | None:
+    """带图的文本请求（看帧自检）现在发不发得出去：能发返回 ``None``，发不了返回一句给界面的人话。
+
+    只判断本地看得出来的事——文本模型没配（交给调用方的「没配文本模型」那句）、走的是 .env 代理（不带图）、
+    设置里选的文本来源根本没有看图入口（插件来源）。模型本身收不收图片本地判断不了，要等网关回话。
+    """
+
+    backend = scriptgen_backend()
+    if backend == "unconfigured":
+        return None
+    if backend != "settings":
+        return IMAGE_INPUT_NEEDS_SETTINGS
+    try:
+        from genkit.router import build_provider
+
+        chat = build_provider().text()
+    except Exception:  # noqa: BLE001 - 装配失败的原因由真正发请求时报，这里不抢话
+        return None
+    if getattr(chat, "supports_image_input", False):
+        return None
+    from genkit.adapters.base import NO_IMAGE_INPUT_MESSAGE
+
+    return NO_IMAGE_INPUT_MESSAGE
+
+
 def _dispatch(
-    system_prompt: str, user_prompt: str, *, json_schema: dict[str, Any]
+    system_prompt: str, user_prompt: str, *, json_schema: dict[str, Any], images: Any = None,
 ) -> tuple[dict[str, Any], float | None, int | None, str]:
     """统一的后端选择+调用，起草整集和重写单镜共用——避免两处各写一遍
 
     「设置优先、其次代理、都没有就明确报错」这套判断逻辑走岔。
+
+    ``images``（可选，``genkit.providers.ImageInput`` 列表）：随这一次请求带给模型看的图，只有看帧自检用。
+    不给 = 跟以前完全一样；给了就走文本适配器的看图入口，适配器不会看图抛 ``ProviderUnsupported``，
+    .env 代理这条路不带图，同样明确失败。
     """
 
     backend = scriptgen_backend()
@@ -595,14 +629,22 @@ def _dispatch(
 
         chat = build_provider().text()
         schema_hint = json.dumps(json_schema, ensure_ascii=False)
-        structured, meta = chat.complete_json(
-            system_prompt + "\n\n只输出一个 JSON 对象，结构必须符合这个 JSON Schema：\n" + schema_hint,
-            user_prompt,
-            timeout=llm_proxy_timeout_seconds(),
-        )
+        full_system = system_prompt + "\n\n只输出一个 JSON 对象，结构必须符合这个 JSON Schema：\n" + schema_hint
+        if images:
+            see = getattr(chat, "complete_json_with_images", None)
+            if not callable(see):
+                from genkit.adapters.base import NO_IMAGE_INPUT_MESSAGE
+                from genkit.providers import ProviderUnsupported
+
+                raise ProviderUnsupported(NO_IMAGE_INPUT_MESSAGE)
+            structured, meta = see(full_system, user_prompt, list(images), timeout=llm_proxy_timeout_seconds())
+        else:
+            structured, meta = chat.complete_json(full_system, user_prompt, timeout=llm_proxy_timeout_seconds())
         usage = meta.get("usage") or {}
         tokens = usage.get("total_tokens") if isinstance(usage, dict) else None
         return structured, None, tokens, backend
+    if backend == "openai_proxy" and images:
+        raise ScriptGenError(IMAGE_INPUT_NEEDS_SETTINGS)
     if backend == "openai_proxy":
         base_url = llm_proxy_base_url()
         api_key = llm_proxy_api_key()

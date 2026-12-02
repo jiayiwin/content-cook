@@ -238,6 +238,30 @@ class MusicRequest:
 
 
 @dataclass(frozen=True)
+class ImageInput:
+    """随文本请求一起发给模型看的一张图：只有图片字节和类型，**不带文件名和本机路径**。
+
+    调用方先把图缩到合理尺寸再装进来（``genkit.vision.encode_image``）；适配器按自己的接口编码
+    （OpenAI 兼容接口是 data URL）。不会看图的文本适配器由基类兜底抛 ``ProviderUnsupported``。
+    """
+
+    data: bytes
+    mime: str = "image/jpeg"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.data, (bytes, bytearray)) or not self.data:
+            raise ValueError("image data must be non-empty bytes")
+        if not isinstance(self.mime, str) or not self.mime.startswith("image/"):
+            raise ValueError("image mime must look like image/<type>")
+        object.__setattr__(self, "data", bytes(self.data))
+
+    def as_data_url(self) -> str:
+        import base64
+
+        return f"data:{self.mime};base64," + base64.b64encode(self.data).decode("ascii")
+
+
+@dataclass(frozen=True)
 class TaskSubmission:
     """Normalized response from a paid generation submission."""
 

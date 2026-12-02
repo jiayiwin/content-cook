@@ -24,7 +24,8 @@ import pytest
 
 from genkit.adapters import REGISTRY
 from genkit.adapters.base import HttpResponse, local_token
-from genkit.providers import AssetReference, ImageRequest, MusicRequest, TaskState, TaskSubmission, TaskSnapshot, VideoRequest
+from genkit.providers import (AssetReference, ImageInput, ImageRequest, MusicRequest, ProviderUnsupported, TaskState,
+                              TaskSubmission, TaskSnapshot, VideoRequest)
 
 FIXTURES = sorted((Path(__file__).parent / "fixtures" / "adapters").glob("*.json"))
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
@@ -164,6 +165,18 @@ def run_contract_case(case: dict[str, Any], tmp_path: Path, *,
     elif role == "text":
         data, meta = adapter.complete_json("系统", "用户")
         assert data == expect["json"] and meta.get("model")
+        # 文本请求带图（看帧自检）：会看图的把图编码进请求（夹具写 image_input: true），不会看图的必须明说不支持——
+        # 不许把图吞掉照常作答
+        if expect.get("image_input"):
+            assert adapter.supports_image_input is True
+            data, meta = adapter.complete_json_with_images("系统", "看图", [ImageInput(PNG, "image/png")])
+            assert data == expect["json"] and meta.get("model")
+        else:
+            assert not getattr(adapter, "supports_image_input", False)
+            see = getattr(adapter, "complete_json_with_images", None)   # 不从 Adapter 派生的来源可以干脆没有这个入口
+            if callable(see):
+                with pytest.raises(ProviderUnsupported):
+                    see("系统", "看图", [ImageInput(PNG, "image/png")])
     elif role == "voice":
         out = adapter.synthesize("你好", tmp_path / "out.mp3", voice=case["config"].get("voice") or None)
         assert Path(out).read_bytes() == b"MP3DATA"

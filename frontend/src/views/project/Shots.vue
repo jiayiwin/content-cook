@@ -7,6 +7,9 @@ import { confirm, notice, custom, toast, T } from '../../ui.js'
 import { t } from '../../i18n.js'
 import QcBadge from '../../components/QcBadge.vue'
 import OverlayMask from '../../components/OverlayMask.vue'
+// 看帧自检：列表顶上是整批入口，每镜的角标读详情里的 shots[].vision，镜头页的审片区里是这一镜的逐条结果
+import VisionCheckCard from '../../components/VisionCheckCard.vue'
+import VisionBadge from '../../components/VisionBadge.vue'
 
 const route = useRoute(); const router = useRouter()
 // 交付面遮挡区（DESIGN §27）：后端按 delivery 算好的区域叠在首帧上；开关记在 localStorage（隐私模式下读写会抛，兜住）
@@ -313,6 +316,7 @@ function asrClass(a) { return a.status === 'pass' || a.status === 'no_lines' ? '
           <button class="btn sm" :disabled="!canEdit" @click="addShot(null)">{{ $t('+ 在末尾加一镜') }}</button>
         </div>
       </div>
+      <VisionCheckCard v-if="shots.some(s => s.frame_url || s.video_url)" style="margin-bottom:10px" />
       <div v-if="canEdit" class="hint" style="margin-bottom:6px">{{ locked ? $t('拖动镜头卡片可以调整顺序（制作中：松手后会预告影响并保存为新版本）。') : $t('拖动镜头卡片可以调整顺序。') }}</div>
       <div class="item-list">
         <router-link v-for="(s, i) in shots" :key="s.id" class="item" :class="{ 'drag-over': dragOver === s.id }" :to="`/drama/p/${store.projectId}/shots/${s.id}`"
@@ -326,6 +330,8 @@ function asrClass(a) { return a.status === 'pass' || a.status === 'no_lines' ? '
               <QcBadge v-if="s.frame_url" :decision="s.frame_qc_decision" /><span v-else class="hint small">{{ $t('首帧未生成') }}</span>
               <QcBadge v-if="s.video_url" :decision="s.video_qc_decision" /><span v-else class="hint small">{{ $t('视频未生成') }}</span>
               <span v-if="s.asr" class="small" :class="asrClass(s.asr)">{{ $t(T.asr[s.asr.status]) }}</span>
+              <VisionBadge v-if="s.frame_url" :state="s.vision?.frames" gate="frames" />
+              <VisionBadge v-if="s.video_url" :state="s.vision?.videos" gate="videos" />
               <span v-if="attemptsPill(s, 'frames') >= 2" class="pill small" data-test="attempts-pill" :title="$t('同一份提示词已出过 {n} 次', { n: attemptsPill(s, 'frames') })">{{ $t('首帧第 {n} 次', { n: attemptsPill(s, 'frames') }) }}</span>
               <span v-if="attemptsPill(s, 'videos') >= 2" class="pill small" data-test="attempts-pill" :title="$t('同一份提示词已出过 {n} 次', { n: attemptsPill(s, 'videos') })">{{ $t('视频第 {n} 次', { n: attemptsPill(s, 'videos') }) }}</span>
               <span v-for="f in failuresOf(s.id)" :key="f.step_id" class="small bad" :title="f.error">✗ {{ f.stage === 'frames' ? $t('首帧') : $t('视频') }}{{ f.label }}</span>
@@ -565,6 +571,7 @@ function asrClass(a) { return a.status === 'pass' || a.status === 'no_lines' ? '
             <button class="btn sm chop" :disabled="cur.frame_qc_decision === 'retake'" @click="doRetake('frames')">{{ $t('重拍') }}</button>
           </div>
           <div class="hint" style="margin-top:4px">{{ $t('看：身份、构图、道具位置、有没有可读文字。') }}</div>
+          <VisionCheckCard :key="`vc-frames-${cur.id}`" :shot-id="cur.id" gate="frames" :refresh-key="cur.vision?.frames?.status || ''" style="margin-top:8px" />
         </section>
         <section v-if="locked && cur.video_url">
           <h4>{{ $t('审视频') }} <QcBadge :decision="cur.video_qc_decision" /></h4>
@@ -573,6 +580,7 @@ function asrClass(a) { return a.status === 'pass' || a.status === 'no_lines' ? '
             <button class="btn sm chop" :disabled="cur.video_qc_decision === 'retake'" @click="doRetake('videos')">{{ $t('重拍') }}</button>
           </div>
           <div class="hint" style="margin-top:4px">{{ $t('看：动作、表情、台词念对没有、接缝。') }}</div>
+          <VisionCheckCard :key="`vc-videos-${cur.id}`" :shot-id="cur.id" gate="videos" :refresh-key="cur.vision?.videos?.status || ''" style="margin-top:8px" />
         </section>
         <section>
           <h4>{{ $t('关联') }}</h4>

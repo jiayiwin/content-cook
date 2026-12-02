@@ -26,6 +26,8 @@ from ..providers import (
 )
 
 HttpFn = Callable[..., "HttpResponse"]
+# 文本模型不会看图时给界面的那句话（适配器不支持、或网关说这个模型不收图片，都说同一句）
+NO_IMAGE_INPUT_MESSAGE = "「模型设置」里的文本模型不支持看图——换一个支持图片输入的模型再试"
 
 
 class HttpResponse:
@@ -100,6 +102,14 @@ class Adapter:
     # ---- 能力兜底：适配器只实现自己会的那几件事，别的一律说清楚"这家不做"
     def submit_music(self, request: Any) -> Any:
         raise ProviderUnsupported(f"{self.name} 不支持生成配乐——在「模型设置」里给「配乐」角色选一个会出音乐的来源")
+
+    # 文本请求带图（看帧自检用）：会看图的文本适配器把 supports_image_input 设成 True 并覆盖这个方法。
+    # 单独一个入口而不是给 complete 悄悄多塞一个参数：不认识 images 的适配器要是把它吞掉，模型没看到图也照样
+    # 「判断」，出来的全是编的——宁可在这里明确失败。
+    supports_image_input = False
+
+    def complete_json_with_images(self, system_prompt: str, user_prompt: str, images: Any, **kw: Any) -> Any:
+        raise ProviderUnsupported(NO_IMAGE_INPUT_MESSAGE)
 
     def pick_model(self, requested: str | None) -> str:
         """spec 里写了模型名就用 spec 的，否则用设置里的默认模型。"""

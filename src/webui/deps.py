@@ -615,6 +615,17 @@ def episode_detail(
         warnings = warnings + craft_review_problems(spec)
     except Exception:  # noqa: BLE001
         pass
+    # 看帧自检：没过时、程序判为不符的条目进问题卡（分类「看帧」）；逐镜角标挂在 shots[].vision 上。
+    # 从没检过的项目 manifest 是空的，下面两处都直接跳过——老项目的详情一个字段都不多算
+    vision_manifest: dict[str, Any] = {}
+    try:
+        from storyvideo import vision_check
+
+        vision_manifest = vision_check.load_manifest(spec)
+        if vision_manifest.get("shots"):
+            warnings = warnings + vision_check.check_problems(spec, vision_manifest)
+    except Exception:  # noqa: BLE001 - 自检文件坏了不拦详情页
+        vision_manifest = {}
     # 成片：装配后落在 <output_root>/<id>_final.mp4。界面之前只展示每镜的首帧/视频，成片没有入口，
     # 用户装配完不知道去哪看、去哪下（2026-09-06）。final 闸门的 qc item 键固定是 "final"。
     # 2026-09-07：有后期层的项目（storyvideo post）交付物是 <id>_post.mp4（旁白/插卡/画面文字已叠），
@@ -662,10 +673,24 @@ def episode_detail(
             if asr else None
         ),
         "shots": [
-            shot_detail(spec, shot, pipeline=pipeline, asr=asr, links=links, jobs=jobs)
+            {**shot_detail(spec, shot, pipeline=pipeline, asr=asr, links=links, jobs=jobs),
+             "vision": _vision_badges(spec, shot, vision_manifest)}
             for shot in spec.get("shots", []) if isinstance(shot, dict)
         ],
     }
+
+
+def _vision_badges(spec: Mapping[str, Any], shot: Mapping[str, Any], manifest: Mapping[str, Any]) -> dict[str, Any] | None:
+    """这一镜的看帧自检角标：``{frames: {status, fail_count}, videos: {…}}``；这一集从没检过 = None。"""
+
+    if not manifest.get("shots"):
+        return None
+    try:
+        from storyvideo.vision_check import shot_badges
+
+        return shot_badges(spec, str(shot["id"]), manifest)
+    except Exception:  # noqa: BLE001 - 角标算不出来不拦详情页
+        return None
 
 
 def list_dir(directory: Path, pipeline: str, loader) -> list[dict[str, Any]]:

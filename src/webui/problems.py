@@ -31,6 +31,9 @@ _EPISODE = re.compile(r"^(全集|整集|全书|全片|全期|全篇|episode|book
 HEAD_NAMES: tuple[str, ...] = ("shot", "cast", "page", "image", "scene", "beat", "segment", "block")
 
 KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    # 看帧自检（storyvideo/vision_check.py）排最前：句子里有「可读文字」「景别」「视角」「出场」这些别的分类的词，
+    # 模型写的依据里更是什么词都可能出现；「看帧自检」是它独一无二的句头
+    ("vision", ("看帧自检",)),
     # 剧本工艺审稿与按题材审稿（DESIGN §49）排最前：正文是模型写的理由和改法，里面什么分类的关键词都可能出现——
     # 张力组的理由里几乎必然有「分歧」，所以必须排在播客前面；两者的 needle 都是独一无二的句头，别的告警里不会出现
     ("craft", ("按工艺清单审稿",)),
@@ -69,7 +72,7 @@ KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("timing", ("beat", "时长", "留白", "覆盖", "重叠")),
     ("text", ("镜号", "文件名", "版本号", "同上", "提示词", "可读文字", "文字")),
 )
-KIND_LABELS = {"craft": "工艺", "genre": "题材", "pairing": "搭配", "form": "形态", "book": "绘本", "image": "出图", "clip": "单条视频", "withhold": "揭示", "contract": "契约", "screenplay": "剧本", "dialogue": "台词", "continuity": "连续性", "performance": "表演", "camera": "镜头", "timing": "时长", "text": "正文", "overlay": "遮挡区", "reference": "参考图", "podcast": "播客", "publish": "发布稿", "other": "其他"}
+KIND_LABELS = {"vision": "看帧", "craft": "工艺", "genre": "题材", "pairing": "搭配", "form": "形态", "book": "绘本", "image": "出图", "clip": "单条视频", "withhold": "揭示", "contract": "契约", "screenplay": "剧本", "dialogue": "台词", "continuity": "连续性", "performance": "表演", "camera": "镜头", "timing": "时长", "text": "正文", "overlay": "遮挡区", "reference": "参考图", "podcast": "播客", "publish": "发布稿", "other": "其他"}
 
 
 def classify(text: str) -> str:

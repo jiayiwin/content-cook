@@ -5,6 +5,10 @@
 // 跑之前弹成本确认（取消不发请求），确认后 POST → 轮询任务 → 重新拉审稿并刷新项目；结果按 违反 / 有风险 / 没问题 分组，
 // 核对过的引文高亮、引用号可点；没对上原文的条目收在默认折叠的一组里；正文改过显示过时横幅（话以接口的 note 为准）+ 重新审稿按钮；
 // 打开页面时已有任务在跑就接着轮询它。要换审的对象（题材换了）由父组件换 key 重挂。
+//
+// 看帧自检（VisionCheckCard）也挂在这张卡上：它的结果是逐镜的、一次要发几次请求由选了哪几镜定，所以这里多留了几个口子——
+// query（GET 带的查询串）、runOptions / run(opts)（这次 POST 什么、成本说明用哪句）、labels（几句固定话换个说法）、
+// progress（轮询时的进度文案），以及 actions / result 两个插槽（换掉右上角的按钮、换掉结果区）。都不给就是原来的审稿卡。
 import { computed, onMounted, ref } from 'vue'
 import { store, refreshProject } from '../store.js'
 import { get, post, ep, pollTask } from '../api.js'
@@ -26,7 +30,18 @@ const props = defineProps({
   refLink: { type: Function, default: null },         // 引用号 → router-link 的 to（字符串或路由对象），返回空 = 不链；不给 = 短剧镜号链到镜头页
   refresh: { type: Function, default: null },         // 审完后刷新父项目；不给 = 短剧的 refreshProject
   evidenceLabels: { type: Object, default: () => ({}) },  // 覆盖「没对上原文」的说明（播客：引文在稿子里找不到 / 不存在的环节号）
+  query: { type: String, default: '' },               // GET 带的查询串（如 ?gate=frames）；POST 不带
+  runOptions: { type: Function, default: null },      // (GET 的回复) → run() 的默认 { body, note, vars }；不给 = 空 POST、用回复里的 cost_note
+  labels: { type: Object, default: () => ({}) },      // 覆盖 LABELS 里的固定话（中文原文）
+  progress: { type: Function, default: null },        // (任务记录, 已过秒数) → 进度文案；不给 = 「审稿中…已经 N 秒」
 })
+
+// 卡里的几句固定话；别的审法（看帧自检）用 labels 换成自己的说法
+const LABELS = {
+  run: '开始审稿', rerun: '重新审稿', confirm: '开始审稿', running: '审稿中…', runningFor: '审稿中…已经 {s} 秒（可以切走）',
+  failed: '审稿失败：', done: '审稿完成', stale: '剧本改过，这份审稿可能过时', empty: '还没审过',
+}
+const label = (key) => props.labels[key] || LABELS[key]
 
 const VERDICT_LABELS = { violated: '违反', risk: '有风险', ok: '没问题' }
 const EVIDENCE_LABELS = { no_quote: '没给引文', quote_not_found: '引文在剧本里找不到', unknown_ids: '引用了不存在的镜号', quote_too_short: '引文太短，算不上证据' }
@@ -53,7 +68,7 @@ const fmtTime = (sec) => (sec ? new Date(sec * 1000).toLocaleString() : '')
 const groupLabel = (source) => t(props.groupLabels[source] || source)
 
 async function fetchReview() {
-  try { data.value = await get(url()) } catch { data.value = null }
+  try { data.value = await get(url() + props.query) } catch { data.value = null }
 }
 async function load() {
   if (!ready()) { data.value = null; return }
@@ -63,9 +78,9 @@ async function load() {
 async function watchTask(taskId) {
   running.value = true
   try {
-    const task = await pollTask(taskId, (_t, sec) => { status.value = t('审稿中…已经 {s} 秒（可以切走）', { s: sec }) })
-    if (task.status === 'failed') { await notice(t('审稿失败：') + '\n\n' + (task.error || '')); return }
-    toast(t('审稿完成'))
+    const task = await pollTask(taskId, (rec, sec) => { status.value = props.progress?.(rec, sec) || t(label('runningFor'), { s: sec }) })
+    if (task.status === 'failed') { await notice(t(label('failed')) + '\n\n' + (task.error || '')); return }
+    toast(t(label('done')))
   } catch (e) { await notice(e.message) }
   finally {
     running.value = false; status.value = ''
@@ -73,32 +88,38 @@ async function watchTask(taskId) {
     await (props.refresh ? props.refresh() : refreshProject())
   }
 }
-async function run() {
+// opts = { body, note, vars }：这次 POST 的请求体、确认框里的成本说明、确认句的额外占位符；没给的取 runOptions 的默认
+async function run(opts = {}) {
   if (running.value) return
-  const note = t(data.value?.cost_note || '发 1 次文本模型请求')
-  const ok = await confirm(t(props.confirmText, { name: props.name, note }), { confirmLabel: t('开始审稿') })
+  const o = { ...(props.runOptions?.(data.value) || {}), ...opts }
+  const note = t(o.note || data.value?.cost_note || '发 1 次文本模型请求')
+  const ok = await confirm(t(props.confirmText, { name: props.name, note, ...(o.vars || {}) }), { confirmLabel: t(label('confirm')) })
   if (!ok) return
   let created
-  try { created = await post(url()) } catch (e) { await notice(e.message); return }
+  try { created = await (o.body === undefined ? post(url()) : post(url(), o.body)) } catch (e) { await notice(e.message); return }
   await watchTask(created.task_id)
 }
 onMounted(load)
+defineExpose({ run, load, data, running })
 </script>
 
 <template>
   <div class="card" :data-test="`${testPrefix}-card`">
     <div class="row between">
       <h3>{{ $t(title) }} <span v-if="name" class="pill" :data-test="`${testPrefix}-card-name`">{{ name }}</span></h3>
-      <button class="btn sm primary" @click="run" :disabled="running" :data-test="`${testPrefix}-run`">{{ review ? $t('重新审稿') : $t('开始审稿') }}</button>
+      <slot name="actions" :run="run" :running="running" :data="data" :review="review">
+        <button class="btn sm primary" @click="run()" :disabled="running" :data-test="`${testPrefix}-run`">{{ review ? $t(label('rerun')) : $t(label('run')) }}</button>
+      </slot>
     </div>
     <p v-if="hint" class="hint" style="margin:4px 0 8px">{{ $t(hint) }}</p>
-    <div v-if="running" class="note" :data-test="`${testPrefix}-running`">{{ status || $t('审稿中…') }}</div>
+    <div v-if="running" class="note" :data-test="`${testPrefix}-running`">{{ status || $t(label('running')) }}</div>
     <div v-if="data?.stale || data?.note" class="note row between" style="border-color:var(--warn)" :data-test="`${testPrefix}-stale`">
       <!-- 横幅的话以接口的 note 为准（服务端已按语言翻好）：清单文件读不出来时说的是清单的事，不是「剧本改过」；
            没审过但清单缺失时接口只给 note 不给 stale，横幅也要出来，不然用户点「开始审稿」才拿到 400 -->
-      <span>{{ data.note || $t('剧本改过，这份审稿可能过时') }}</span>
-      <button class="btn sm" @click="run" :disabled="running" :data-test="`${testPrefix}-rerun`">{{ $t('重新审稿') }}</button>
+      <span>{{ data.note || $t(label('stale')) }}</span>
+      <button class="btn sm" @click="run()" :disabled="running" :data-test="`${testPrefix}-rerun`">{{ $t(label('rerun')) }}</button>
     </div>
+    <slot name="result" :data="data" :review="review" :running="running" :run="run">
     <template v-if="review">
       <p class="hint small" style="margin:6px 0" :data-test="`${testPrefix}-meta`">
         {{ $t(review.card_name || review.checklist_name || name) }} · {{ review.model || review.backend }} · {{ fmtTime(review.created_at) }} ·
@@ -134,7 +155,8 @@ onMounted(load)
         </div>
       </details>
     </template>
-    <p v-else-if="!running" class="hint small" :data-test="`${testPrefix}-empty`">{{ $t('还没审过') }}</p>
+    <p v-else-if="!running" class="hint small" :data-test="`${testPrefix}-empty`">{{ $t(label('empty')) }}</p>
+    </slot>
     <p class="hint small" style="margin:8px 0 0" :data-test="`${testPrefix}-footer`">{{ $t(footer) }}</p>
   </div>
 </template>

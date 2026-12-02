@@ -21,6 +21,11 @@
   "expect": {
     "json": {
       "ok": true
-    }
+    },
+    "image_input": true,
+    "payload_contains": [
+      "image_url",
+      "data:image/png;base64,"
+    ]
   }
 }

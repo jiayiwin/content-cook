@@ -20,6 +20,7 @@ from .capabilities import lookup, resolution_for
 from .plugins import API_VERSION, PluginAPI, PluginError
 from .providers import (
     AssetReference,
+    ImageInput,
     ImageRequest,
     MusicRequest,
     ProviderCommandError,
@@ -46,7 +47,7 @@ from .providers import (
 __all__ = [
     "API_VERSION", "PluginAPI", "PluginError",
     "Adapter", "HttpResponse", "default_http", "raise_for_status", "local_token", "token_path", "to_data_url",
-    "ImageRequest", "VideoRequest", "MusicRequest", "AssetReference", "TaskSubmission", "TaskSnapshot", "TaskState", "TaskType",
+    "ImageRequest", "VideoRequest", "MusicRequest", "ImageInput", "AssetReference", "TaskSubmission", "TaskSnapshot", "TaskState", "TaskType",
     "RemoteTask", "TaskHistoryProvider", "RemoteIdentityMatcher",
     "ProviderError", "ProviderUnavailable", "ProviderSetupRequired", "ProviderCommandError", "ProviderRejected",
     "ProviderNotConfigured", "ProviderTimeout", "ProviderProtocolError", "ProviderUnsupported", "QuotaExhausted",

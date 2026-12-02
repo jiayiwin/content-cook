@@ -433,6 +433,26 @@ EXACT: dict[str, str] = {
     "有未解决的检查问题": "Has unresolved check problems",
     "剧本改过，这份 AI 草稿是按旧剧本写的——要用就重新起草一次":
         "The script has changed since this AI draft was written — draft again if you want to use it",
+    # ---- 看帧自检（vision-review）：发不了带图请求的几句 400、一镜检不了的原因、明细里的条目名
+    "「模型设置」里的文本模型不支持看图——换一个支持图片输入的模型再试":
+        "The text model in Model settings cannot read images — switch to a model that accepts image input and try again",
+    "看图要用「模型设置」里的文本模型：.env 里的代理这条路不带图——在「模型设置」里给「剧本文本」配一个支持图片输入的模型":
+        'Reading images needs the text model from Model settings: the .env proxy route cannot carry images — '
+        'configure a model that accepts image input for "Script text" in Model settings',
+    "gate 只能是 frames（首帧）或 videos（视频）": "gate must be frames (first frames) or videos",
+    "没找到 ffmpeg，视频要用它抽帧——把 ffmpeg 放进 PATH 再试":
+        "ffmpeg was not found; it is needed to sample frames from videos — put ffmpeg on PATH and try again",
+    "模型没有按核对单的结构返回（缺 items 列表）——再试一次，或换文本模型":
+        "The model did not return the checklist structure (no items list) — try again, or switch the text model",
+    "这一镜没有可核对的声明": "This shot declares nothing that can be checked against the picture",
+    "视频读不出来——文件可能坏了，重新生成这一镜的视频再试":
+        "The video could not be read — the file may be damaged; regenerate this shot's video and try again",
+    "视频读不出时长——文件可能坏了，重新生成这一镜的视频再试":
+        "The video's duration could not be read — the file may be damaged; regenerate this shot's video and try again",
+    "视频抽不出帧（ffmpeg）——文件可能坏了，重新生成这一镜的视频再试":
+        "No frame could be sampled from the video (ffmpeg) — the file may be damaged; regenerate this shot's video and try again",
+    "出场人数": "Characters on screen",
+    "画面无文字": "No text in the picture",
 }
 
 
@@ -2060,6 +2080,86 @@ def _craft_review_rules() -> list[tuple[str, str]]:
 
 _CRAFT_REVIEW_RULES = _craft_review_rules()
 
+
+# ---------------------------------------------------------------------------- 看帧自检（vision-review）
+#
+# storyvideo/vision_check.py 的告警句：``shot X: 看帧自检（模型判断）：<声明了什么>，模型在<首帧|视频抽帧>里<看到了什么>[，依据「…」]——对照画面…``。
+# 问题卡把它拆成影响 / 改法两半，所以每种句子走 ``_carded`` 出三条（整句、影响、改法）；带不带「依据」各一组。
+# 引号里是用户声明的字或模型抄下来的字，原样保留。
+
+def _vision_check_rules() -> list[tuple[str, str]]:
+    q = "「([^」]*)」"
+    lead_zh, lead_en = "看帧自检（模型判断）：", "Frame self-check (model judgement): "
+    subjects = [("首帧", "the first frame"), ("视频抽帧", "a sampled video frame")]
+    fixes = {
+        "people": (r"对照画面数一遍；人数真不对就在审片里记重拍，自检不会替你记",
+                   r"count them against the picture; if the number really is wrong, record a retake in review — the self-check never records one for you"),
+        "text": (r"对照画面核对；字真不对就重拍这一镜，或改走后期画面文字",
+                 r"check it against the picture; if the text really is wrong, retake this shot or switch to on-screen text added in post"),
+        "no_text": (r"对照画面核对；是乱字就重拍这一镜，确实要这行字就把它声明成可读文字",
+                    r"check it against the picture; if it is garbled lettering, retake this shot; if the text is wanted, declare it as readable text"),
+        "withhold": (r"对照画面核对；真露了就重拍这一镜，或在正文里写明背对、被遮挡",
+                     r"check it against the picture; if it really shows, retake this shot or write it into the text as turned away or covered"),
+        "shape": (r"对照画面核对；真反了就重拍这一镜，或把声明改成实际要的",
+                  r"check it against the picture; if it really is the opposite, retake this shot or change the declaration to what you want"),
+    }
+    sizes = [("大全景", "extreme wide"), ("全景", "wide"), ("近景", "medium close-up"), ("特写", "close-up")]
+    seen_sizes = [("远景别", "a wide framing"), ("近景别", "a tight framing")]
+    seen_angles = [("俯视", "a high angle looking down"), ("仰视", "a low angle looking up")]
+    out: list[tuple[str, str]] = []
+    for s_zh, s_en in subjects:
+        # (影响正则, 影响英文, 改法键, 带不带「依据」)
+        shapes: list[tuple[str, str, str, bool]] = [
+            (rf"本镜声明出场 (\d+) 个角色，模型在{s_zh}里数出 (\d+) 个",
+             rf"characters declared on screen: \1; the model counted \2 in {s_en}", "people", True),
+            (rf"本镜声明出场 (\d+) 个角色，模型在{s_zh}里只数出 (\d+) 个",
+             rf"characters declared on screen: \1; the model counted only \2 in {s_en}", "people", True),
+            (rf"{q}上声明的可读文字是{q}，模型在{s_zh}里看到的是{q}",
+             rf'the readable text declared on "\1" is "\2"; in {s_en} the model read "\3"', "text", False),
+            (rf"{q}上声明的可读文字{q}没有出现在{s_zh}里", rf'the readable text "\2" declared on "\1" does not appear in {s_en}', "text", True),
+            (rf"本镜没有声明可读文字，模型却在{s_zh}里看到了文字{q}",
+             rf'this shot declares no readable text, yet in {s_en} the model saw the text "\1"', "no_text", True),
+            (rf"{s_zh}里露出了先不揭示的{q}，要藏的是{q}", rf'{s_en} shows the withheld "\1"; what must stay hidden is "\2"', "withhold", True),
+            *[(rf"本镜声明的景别是「{z_zh}」，模型在{s_zh}里看到的是{o_zh}",
+               rf"this shot declares a {z_en} framing; in {s_en} the model saw {o_en}", "shape", True)
+              for z_zh, z_en in sizes for o_zh, o_en in seen_sizes],
+            *[(rf"本镜声明的视角是{q}，模型在{s_zh}里看到的是{o_zh}",
+               rf'this shot declares the angle "\1"; in {s_en} the model saw {o_en}', "shape", True)
+              for o_zh, o_en in seen_angles],
+        ]
+        for ipat, irep, fix_key, with_why in shapes:
+            groups = re.compile(ipat).groups
+            variants = [(ipat, irep)]
+            if with_why:
+                variants.insert(0, (ipat + f"，依据{q}", irep + f', basis "\\{groups + 1}"'))   # 带依据的更具体，排前面
+            for vpat, vrep in variants:
+                out += _carded((lead_zh + vpat, lead_en + vrep), fixes[fix_key])
+    out += [
+        (r"^发 1 次文本模型请求（1 镜，一镜一次，带图）$", r"Sends 1 text model request (1 shot, with images)"),
+        (r"^发 (\d+) 次文本模型请求（(\d+) 镜，一镜一次，带图）$", r"Sends \1 text model requests (\2 shots, one request per shot, with images)"),
+        (r"^有 (\d+) 镜的图重出过或声明改过，自检结果过时——重新检一次$",
+         r"\1 shots had their picture regenerated or their declarations changed, so their self-check is out of date — run it again"),
+        (r"^没有可检的镜：首帧还没生成，或者都已经检过且没有变化$",
+         r"No shot to check: no first frame has been generated yet, or all of them were already checked and nothing changed"),
+        (r"^没有可检的镜：视频还没生成，或者都已经检过且没有变化$",
+         r"No shot to check: no video has been generated yet, or all of them were already checked and nothing changed"),
+        (r"^首帧文件不在了——先生成这一镜$", r"The first-frame file is gone — generate this shot first"),
+        (r"^视频文件不在了——先生成这一镜$", r"The video file is gone — generate this shot first"),
+        (r"^(\S+?)文件不在了——先生成这一镜$", r"The \1 file is gone — generate this shot first"),
+        (r"^图片读不出来（(\S+)）——文件可能坏了，重新生成这张图再试$",
+         r"The image could not be read (\1) — the file may be damaged; regenerate it and try again"),
+        (r"(?s)^服务商原话：(.+)$", r"provider said: \1"),
+        (r"^(\d+) 镜全部失败：(.+)$", r"All \1 shots failed: \2"),
+        (rf"^可读文字{q}$", r'Readable text "\1"'),
+        (rf"^先不揭示{q}$", r'Withheld "\1"'),
+        (r"^景别$", r"Framing"),
+        (r"^视角$", r"Camera angle"),
+    ]
+    return out
+
+
+_VISION_CHECK_RULES = _vision_check_rules()
+
 # 播客英文稿（podcast/lint.py 按 spec.language 选词表）：独白按词数报「N 词」、填充词例子换成英文；其余告警句沿用中文稿的
 _PODCAST_EN_RULES: list[tuple[str, str]] = [
     *_carded((r"「(.+?)」一句 (\d+) 词", r'"\1" has a single line of \2 words'),
@@ -2884,6 +2984,7 @@ PATTERNS: list[tuple[str, str]] = [
     *_PODCAST_REVIEW_RULES,
     # ---- 发布稿（storyvideo/publish.py）：整句全部带 ^$，句头「发布稿（」「publish.platforms」很特别，同样放最前面
     *_PUBLISH_RULES,
+    *_VISION_CHECK_RULES,   # 看帧自检：句头「看帧自检（模型判断）：」同样独一无二，整句全部带 ^$
     # ---- 图片集引擎（DESIGN §40）：接口 / 出图 / 后处理 / 打包的人话 + 项目文件校验（带前缀的整句 + 单独）。
     #      整句规则全部带 ^$，排在最前面——只翻前缀的兜底（「示例没通过结构校验…：(.+)」）在下面，先命中就会把里层的中文留下
     *_SET_ROUTER_RULES,
