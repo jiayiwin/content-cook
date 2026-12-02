@@ -62,6 +62,7 @@ from .routers import local_models as local_models_router
 from .routers import post as post_router
 from .routers import poster as poster_router
 from .routers import project as project_router
+from .routers import publish as publish_router
 from .routers import recent as recent_router
 from .routers import revise as revise_router
 from .routers import script as script_router
@@ -276,6 +277,7 @@ app.include_router(compare_router.router)
 app.include_router(export_router.router)
 app.include_router(series_router.router)
 app.include_router(poster_router.router)
+app.include_router(publish_router.router)   # 发布稿（人工发布包）：约束表 / 检查 / AI 起草 / 审核标记
 app.include_router(modules_router.router)   # 模块注册表 + 产品名（DESIGN §38）
 app.include_router(recent_router.router)   # 跨模块「最近改过的项目」（DESIGN §38）
 app.include_router(picturebook_router.router)   # 绘本 / 有声书模块（DESIGN §39）

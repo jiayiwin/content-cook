@@ -420,6 +420,19 @@ EXACT: dict[str, str] = {
     # ---- 台词契约（dialogue-contract）：开始制作前的台词时长硬门（episodes.py 的 409）
     "有镜头的台词确定装不下本镜时长，开始制作前先拆镜、删词或加时长（或强制开始）":
         "Some shots' lines definitely cannot fit their duration; split the shot, cut words or add duration before starting production (or force start)",
+    # ---- 发布稿（storyvideo/publish.py）：平台名（约束表的 label）、状态、AI 草稿过时提示
+    "抖音": "Douyin",
+    "快手": "Kuaishou",
+    "视频号": "WeChat Channels",
+    "小红书": "Xiaohongshu",
+    "B站": "Bilibili",
+    "其他平台": "Other platform",
+    "已审核，可以拿去提交": "Reviewed; ready for you to submit",
+    "待审核": "Awaiting review",
+    "审核之后改过，待重新审核": "Changed since it was reviewed; needs another review",
+    "有未解决的检查问题": "Has unresolved check problems",
+    "剧本改过，这份 AI 草稿是按旧剧本写的——要用就重新起草一次":
+        "The script has changed since this AI draft was written — draft again if you want to use it",
 }
 
 
@@ -2122,6 +2135,113 @@ _PODCAST_EXPORT_RULES: list[tuple[str, str]] = [
 ]
 
 
+# ---------------------------------------------------------------------------- 发布稿（storyvideo/publish.py + routers/publish.py）：
+#      检查告警（「全集：发布稿（平台）影响——改法」：整句 + 问题卡两半）、publish 块的形状校验（带「改动没通过校验」前缀的整句 + 单独）、
+#      接口的 400 / 404 与起草任务的失败原因。平台名写在全角括号里、不在引号里，所以六个中文平台名各展开一份
+#      （英文名直接写进规则），ASCII 平台名（YouTube Shorts / TikTok）走最后那份带捕获组的；不让 tr 去「把还带中文的组再翻一遍」——
+#      那样连「」里用户写的话题标签也会被拿去查表。交付包里的 post.md / README.md / checks.json 是文件内容，不翻。
+_PUBLISH_PLATFORMS = (("抖音", "Douyin"), ("快手", "Kuaishou"), ("视频号", "WeChat Channels"), ("小红书", "Xiaohongshu"),
+                      ("B站", "Bilibili"), ("其他平台", "Other platform"))
+_PUBLISH_FIX_LIMIT = (r"或在「按发布页改上限」里填平台当时提示的数",
+                      r'or enter the number the platform currently shows under "Adjust limits to match the publish page"')
+# (影响的尾巴, 影响的英文——{L} 是平台名、组号从 1 数, 改法, 改法的英文)
+_PUBLISH_CHECKS: list[tuple[str, str, str, str]] = [
+    (r"还是空的", r"Publishing copy ({L}) is still empty",
+     r"写上标题、简介或话题标签，或点「AI 起草」先出一份草稿", r'write a title, description or hashtags, or click "AI draft" for a first draft'),
+    (r"还没写标题", r"Publishing copy ({L}) has no title yet",
+     r"补上标题，这个平台的标题是必填的", r"add a title; this platform requires one"),
+    (r"标题 (\d+) 字，超过上限 (\d+) 字", r"Publishing copy ({L}): the title is \1 characters, over the limit of \2",
+     r"删掉 (\d+) 字，" + _PUBLISH_FIX_LIMIT[0], r"cut \1 characters, " + _PUBLISH_FIX_LIMIT[1]),
+    (r"标题 (\d+) 字，不到下限 (\d+) 字", r"Publishing copy ({L}): the title is \1 characters, under the minimum of \2",
+     r"补到 (\d+) 字，" + _PUBLISH_FIX_LIMIT[0], r"bring it up to \1 characters, " + _PUBLISH_FIX_LIMIT[1]),
+    (r"简介 (\d+) 字，超过上限 (\d+) 字", r"Publishing copy ({L}): the description is \1 characters, over the limit of \2",
+     r"删掉 (\d+) 字，" + _PUBLISH_FIX_LIMIT[0], r"cut \1 characters, " + _PUBLISH_FIX_LIMIT[1]),
+    (r"简介加话题标签共 (\d+) 字，超过上限 (\d+) 字",
+     r"Publishing copy ({L}): the description plus hashtags is \1 characters, over the limit of \2",
+     r"删掉 (\d+) 字，" + _PUBLISH_FIX_LIMIT[0], r"cut \1 characters, " + _PUBLISH_FIX_LIMIT[1]),
+    (r"话题标签 (\d+) 个，超过上限 (\d+) 个", r"Publishing copy ({L}): \1 hashtags, over the limit of \2",
+     r"删掉 (\d+) 个，" + _PUBLISH_FIX_LIMIT[0], r"remove \1, " + _PUBLISH_FIX_LIMIT[1]),
+    (r"话题标签「(.+?)」里有空格或井号", r'Publishing copy ({L}): hashtag "\1" contains a space or a # sign',
+     r"写成一个连续的词，井号由程序在导出时加", r"write it as one unbroken word; the # is added on export"),
+    (r"话题标签「(.+?)」有 (\d+) 字，超过单个标签的上限 (\d+) 字",
+     r'Publishing copy ({L}): hashtag "\1" is \2 characters, over the per-tag limit of \3',
+     r"缩短这个标签，" + _PUBLISH_FIX_LIMIT[0], r"shorten this tag, " + _PUBLISH_FIX_LIMIT[1]),
+    (r"话题标签「(.+?)」写了两遍", r'Publishing copy ({L}): hashtag "\1" appears twice',
+     r"删掉重复的那个", r"remove the duplicate"),
+    (r"成片画幅 (\d+)×(\d+)，不在这个平台推荐的 (.+?) 里",
+     r"Publishing copy ({L}): the final cut is \1×\2, which is not among the aspect ratios recommended for this platform (\3)",
+     r"换一个平台发，或按这个画幅另出一版；这只是推荐，平台不一定拒收",
+     r"post it on another platform, or make a cut in that aspect ratio; this is only a recommendation and the platform may still accept it"),
+    (r"成片 ([\d.]+) 秒，超过这个平台的时长上限 ([\d.]+) 秒",
+     r"Publishing copy ({L}): the final cut is \1 s, over this platform's maximum length of \2 s",
+     r"剪短再发，" + _PUBLISH_FIX_LIMIT[0], r"shorten it before posting, " + _PUBLISH_FIX_LIMIT[1]),
+    (r"成片 ([\d.]+) 秒，不到这个平台的时长下限 ([\d.]+) 秒",
+     r"Publishing copy ({L}): the final cut is \1 s, under this platform's minimum length of \2 s",
+     r"换一个平台发，" + _PUBLISH_FIX_LIMIT[0], r"post it on another platform, " + _PUBLISH_FIX_LIMIT[1]),
+    (r"选的封面文件不在了", r"Publishing copy ({L}): the chosen cover file is gone",
+     r"重新选一张封面，海报或某一镜的首帧", r"pick a cover again — the poster or a shot's first frame"),
+    (r"封面画幅 (\d+)×(\d+)，不在这个平台推荐的 (.+?) 里",
+     r"Publishing copy ({L}): the cover is \1×\2, which is not among the cover ratios recommended for this platform (\3)",
+     r"换一张，或到平台发布页上裁；这只是推荐", r"pick another one, or crop it on the platform's publish page; this is only a recommendation"),
+]
+
+
+def _publish_check_rules() -> list[tuple[str, str]]:
+    """每条检查 ×（六个中文平台名 + 一份 ASCII 平台名的通用形状）→ 整句 / 影响 / 改法三条；重复的改法规则去重。"""
+
+    out: list[tuple[str, str]] = []
+    for tail, impact_en, fix, fix_en in _PUBLISH_CHECKS:
+        for zh, en in _PUBLISH_PLATFORMS:
+            out.extend(_carded((f"发布稿（{re.escape(zh)}）{tail}", impact_en.replace("{L}", en)), (fix, fix_en), head="episode"))
+        out.extend(_carded((f"发布稿（([A-Za-z][^（）]*)）{tail}", _shift(impact_en, 1).replace("{L}", r"\1")), (fix, fix_en), head="episode"))
+    return list(dict.fromkeys(out))
+
+
+# publish 块的形状校验（storyvideo/publish.validate + post.py 里封面镜号那一条）：单条，不带 ^$
+_PUBLISH_SPEC_ERRORS: list[tuple[str, str]] = [
+    (r"publish 必须是对象：\{platforms: \{平台: 发布稿\}\}", r"publish must be an object: {platforms: {platform: copy}}"),
+    (r"publish 里不认识的字段：(.+?)——只认 platforms", r"publish has unknown fields: \1 — only platforms is accepted"),
+    (r"publish\.platforms 必须是对象：\{平台: 发布稿\}", r"publish.platforms must be an object: {platform: copy}"),
+    (r"publish\.platforms 的平台 id「(.+?)」不合法——只能用小写字母、数字和下划线",
+     r'publish.platforms: platform id "\1" is invalid — use lowercase letters, digits and underscores only'),
+    (r"publish\.platforms 里不认识的平台「(.+?)」——可选：([\w /]+)", r'publish.platforms: unknown platform "\1" — choose from: \2'),
+    (r"publish\.platforms\.(\w+) 必须是对象", r"publish.platforms.\1 must be an object"),
+    (r"publish\.platforms\.(\w+) 里不认识的字段：(.+?)——只认 ([\w /]+)", r"publish.platforms.\1 has unknown fields: \2 — only \3 are accepted"),
+    (r"publish\.platforms\.(\w+)\.(\w+) 要是文字", r"publish.platforms.\1.\2 must be text"),
+    (r"publish\.platforms\.(\w+)\.tags 要是文字数组", r"publish.platforms.\1.tags must be an array of text"),
+    (r"publish\.platforms\.(\w+)\.tags 最多存 (\d+) 个，现在有 (\d+) 个", r"publish.platforms.\1.tags holds at most \2 entries, got \3"),
+    (r"publish\.platforms\.(\w+)\.cover 要是 \{kind: poster\} 或 \{kind: frame, shot: 镜号\}",
+     r"publish.platforms.\1.cover must be {kind: poster} or {kind: frame, shot: <shot id>}"),
+    (r"publish\.platforms\.(\w+)\.cover 的 shot「(.*?)」不是本集的镜号", r'publish.platforms.\1.cover: shot "\2" is not a shot id in this episode'),
+    (r"publish\.platforms\.(\w+)\.limits 必须是对象", r"publish.platforms.\1.limits must be an object"),
+    (r"publish\.platforms\.(\w+)\.limits 里不认识的键：(.+?)——只认 ([\w /]+)", r"publish.platforms.\1.limits has unknown keys: \2 — only \3 are accepted"),
+    (r"publish\.platforms\.(\w+)\.limits\.(\w+) 要是正整数；不想检查这一项就写 null",
+     r"publish.platforms.\1.limits.\2 must be a positive integer; write null to skip this check"),
+    (r"publish\.platforms\.(\w+)\.limits\.(\w+) 要是大于 0 的秒数；不想检查这一项就写 null",
+     r"publish.platforms.\1.limits.\2 must be a number of seconds greater than 0; write null to skip this check"),
+    (r"publish\.platforms\.(\w+)\.limits\.(\w+) 要是画幅数组，写成 9:16 这样的比例；不想检查这一项就写 null",
+     r"publish.platforms.\1.limits.\2 must be an array of aspect ratios written like 9:16; write null to skip this check"),
+    (r"publish\.platforms\.(\w+)\.reviewed 要是 \{hash, at\}——它由「标为已审核」写入，不要手改",
+     r'publish.platforms.\1.reviewed must be {hash, at} — it is written by "Mark as reviewed"; do not edit it by hand'),
+]
+
+_PUBLISH_RULES: list[tuple[str, str]] = [
+    *_publish_check_rules(),
+    *_composed([("改动没通过校验，没有写盘", "The change failed validation and was not saved")], _PUBLISH_SPEC_ERRORS),
+    *[(f"^{pat}$", rep) for pat, rep in _PUBLISH_SPEC_ERRORS],
+    (r"^平台约束表读不出来——重装一次程序，或检查 skills/ai-short-film/scripts/publish_platforms\.json$",
+     r"The platform limits table could not be read — reinstall the app, or check skills/ai-short-film/scripts/publish_platforms.json"),
+    (r"^模型没有按发布稿结构返回（缺 platforms 列表，或没有一份能用的稿子）——再试一次，或换文本模型$",
+     r"The model did not return the publishing-copy structure (no platforms list, or no usable draft) — try again, or switch the text model"),
+    (r"^先选至少一个要起草的平台$", r"Pick at least one platform to draft for"),
+    (r"^这个平台还没有保存过发布稿——先写好并保存，再来审核$",
+     r"This platform has no saved publishing copy yet — write and save it first, then review"),
+    (r"^这份发布稿还是空的，没有可审的内容——先写好并保存$", r"This publishing copy is still empty; there is nothing to review — write and save it first"),
+    (r"^还没有成片：审核看的是稿子、封面和成片这一整份——先合成成片，再标为已审核$",
+     r"There is no final cut yet: a review covers the copy, the cover and the final cut together — assemble the final cut first, then mark it as reviewed"),
+]
+
+
 # ---------------------------------------------------------------------------- 剧本工作台（docs/scriptlab-spec.md）：
 #      script/lint.py 的告警是从 podcast/lint.py 与 storyvideo/screenplay.py 借来的，正文一个字没改、只换了句头
 #      （``block B01: `` / ``全篇：``），所以这里只补**整句**；问题卡的影响 / 改法两半已经有规则了（播客与剧本层的块里），
@@ -2762,6 +2882,8 @@ PATTERNS: list[tuple[str, str]] = [
     *_GENRE_REVIEW_RULES,
     *_CRAFT_REVIEW_RULES,
     *_PODCAST_REVIEW_RULES,
+    # ---- 发布稿（storyvideo/publish.py）：整句全部带 ^$，句头「发布稿（」「publish.platforms」很特别，同样放最前面
+    *_PUBLISH_RULES,
     # ---- 图片集引擎（DESIGN §40）：接口 / 出图 / 后处理 / 打包的人话 + 项目文件校验（带前缀的整句 + 单独）。
     #      整句规则全部带 ^$，排在最前面——只翻前缀的兜底（「示例没通过结构校验…：(.+)」）在下面，先命中就会把里层的中文留下
     *_SET_ROUTER_RULES,

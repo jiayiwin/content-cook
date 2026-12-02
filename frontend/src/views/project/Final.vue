@@ -5,6 +5,7 @@ import { confirm, notice, toast, T } from '../../ui.js'
 import { t } from '../../i18n.js'
 import { get, post, ep, pollTask } from '../../api.js'
 import QcBadge from '../../components/QcBadge.vue'
+import PublishKit from '../../components/PublishKit.vue'
 import { loadStyleCards, groupCards, cardName, styleCardById, cardAnchor } from '../../stylecards.js'
 
 const d = computed(() => store.detail)
@@ -210,6 +211,8 @@ watch(() => store.projectId, () => { loadPackages(); pTitle.value = ''; pSubtitl
           </div>
         </div>
       </div>
+
+      <PublishKit />
 
       <div class="card" style="margin-top:12px" data-test="export-card">
         <div class="row between" style="margin-bottom:6px">

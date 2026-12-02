@@ -56,7 +56,7 @@ from .qc import (
     record_technical_results,
     review as review_qc,
 )
-from .spec import load_spec, stable_json_hash
+from .spec import HASH_EXEMPT_KEYS, hashable_source, load_spec, stable_json_hash
 from . import tail as _tail
 from .state import (
     atomic_write_json,
@@ -202,8 +202,9 @@ def _source_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
             raise StoryVideoError(f"cannot freeze episode spec {path}: {exc}") from exc
         if not isinstance(value, dict):
             raise StoryVideoError("episode source must be a JSON object")
-        return value
-    derived = {"project_root", "spec_dir", "spec_path", "waves", "source_hash"}
+        # 发布稿不进 source_hash（spec.HASH_EXEMPT_KEYS），冻结快照里也不留：快照的 hash 要跟 source_hash 对得上
+        return dict(hashable_source(value))
+    derived = {"project_root", "spec_dir", "spec_path", "waves", "source_hash", *HASH_EXEMPT_KEYS}
     value = {key: item for key, item in spec.items() if key not in derived}
     for shot in value.get("shots", []):
         if isinstance(shot, dict):

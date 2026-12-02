@@ -1,0 +1,158 @@
+{
+  "_meta": {
+    "version": 1,
+    "id": "publish-platforms-v1",
+    "note": "经验值，以平台发布页当时的提示为准。这张表只用来在本机提醒「这份发布稿可能超限」，不代表平台的正式规则。",
+    "basis": "起草时（2026-12）凭通用常识与记忆填写：没有向任何平台核实，没有在发布页上逐项实测，也没有读平台的接口文档；平台随时会改。",
+    "confidence_scale": "高 = 多年稳定、广为人知的限制；中 = 有具体印象，但可能已经改了。拿不准的一律不填（value 为 null），不填就不检查那一项——宁可少查，不编一个看起来精确的数。",
+    "counting": "字数按字符数算：一个汉字、字母、数字、标点各算 1（表情可能算 2 个以上）；各平台自己的算法可能不同。",
+    "structure": "title 说的是这个平台有没有单独的标题栏：required = 必填，optional = 有但可以不填（或拿不准是否必填），none = 没有单独的标题栏。tags_inline = 话题标签是不是写在简介里（写在简介里的，字数跟简介一起算）。这两项同样是凭记忆，出处写在 structure_basis。",
+    "override": "项目里可以逐平台覆盖：publish.platforms.<平台>.limits.<键> 写成数字（画幅写成 [\"9:16\"] 这样的数组），或写 null 表示不检查这一项。"
+  },
+  "platforms": [
+    {
+      "id": "douyin",
+      "label": "抖音",
+      "title": "optional",
+      "tags_inline": true,
+      "structure_basis": "创作者平台网页端上传页有单独的标题栏和简介栏，话题写在简介里（凭记忆）；手机端只有一栏作品描述",
+      "limits": {
+        "title_min": {"value": null, "confidence": "未填", "basis": "不知道有没有下限"},
+        "title_max": {"value": 30, "confidence": "中", "basis": "网页端上传页标题栏的计数器（凭记忆，未核实）"},
+        "description_max": {"value": 1000, "confidence": "中", "basis": "网页端上传页简介栏的计数器（凭记忆，未核实）"},
+        "tags_max": {"value": null, "confidence": "未填", "basis": "印象里有「最多 5 个话题」的提示，拿不准，不填"},
+        "tag_max_chars": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_aspects": {"value": ["9:16"], "confidence": "高", "basis": "竖屏信息流平台的通用常识；横屏也能发，只是不占满屏"},
+        "video_min_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_max_seconds": {"value": null, "confidence": "未填", "basis": "上限随账号和入口不同，拿不准，不填"},
+        "cover_aspects": {"value": null, "confidence": "未填", "basis": "封面比例近年改过（竖版 / 3:4 都见过），拿不准，不填"}
+      }
+    },
+    {
+      "id": "kuaishou",
+      "label": "快手",
+      "title": "none",
+      "tags_inline": true,
+      "structure_basis": "印象里上传页只有一栏作品描述，话题写在描述里（凭记忆）",
+      "limits": {
+        "title_min": {"value": null, "confidence": "未填", "basis": "没有单独的标题栏"},
+        "title_max": {"value": null, "confidence": "未填", "basis": "没有单独的标题栏"},
+        "description_max": {"value": null, "confidence": "未填", "basis": "不记得描述栏的上限，不填"},
+        "tags_max": {"value": null, "confidence": "未填", "basis": "不记得话题数量上限，不填"},
+        "tag_max_chars": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_aspects": {"value": ["9:16"], "confidence": "高", "basis": "竖屏信息流平台的通用常识；横屏也能发，只是不占满屏"},
+        "video_min_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_max_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "cover_aspects": {"value": null, "confidence": "未填", "basis": "不知道"}
+      }
+    },
+    {
+      "id": "shipinhao",
+      "label": "视频号",
+      "title": "optional",
+      "tags_inline": true,
+      "structure_basis": "视频号助手网页端有一栏可选的「短标题」和一栏视频描述，话题写在描述里（凭记忆）",
+      "limits": {
+        "title_min": {"value": 6, "confidence": "中", "basis": "网页端「短标题」栏提示 6–16 个字（凭记忆，未核实）；短标题可以不填，不填不检查"},
+        "title_max": {"value": 16, "confidence": "中", "basis": "网页端「短标题」栏提示 6–16 个字（凭记忆，未核实）"},
+        "description_max": {"value": 1000, "confidence": "中", "basis": "网页端视频描述栏的计数器（凭记忆，未核实）"},
+        "tags_max": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "tag_max_chars": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_aspects": {"value": ["9:16"], "confidence": "中", "basis": "现在以全屏竖版为主（早期更偏 6:7 与横版），按竖屏信息流的通用做法填"},
+        "video_min_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_max_seconds": {"value": null, "confidence": "未填", "basis": "上限改过几次，拿不准，不填"},
+        "cover_aspects": {"value": null, "confidence": "未填", "basis": "不知道"}
+      }
+    },
+    {
+      "id": "xiaohongshu",
+      "label": "小红书",
+      "title": "optional",
+      "tags_inline": true,
+      "structure_basis": "笔记有标题栏和正文，话题写在正文里（通用常识）；标题是否必填拿不准，按可选处理",
+      "limits": {
+        "title_min": {"value": null, "confidence": "未填", "basis": "不知道有没有下限"},
+        "title_max": {"value": 20, "confidence": "高", "basis": "笔记标题 20 字是多年稳定、广为人知的限制（未核实）"},
+        "description_max": {"value": 1000, "confidence": "高", "basis": "笔记正文 1000 字是多年稳定、广为人知的限制（未核实）"},
+        "tags_max": {"value": null, "confidence": "未填", "basis": "见过「10 个」的说法，拿不准，不填"},
+        "tag_max_chars": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_aspects": {"value": ["3:4", "9:16"], "confidence": "中", "basis": "竖版 3:4 与 9:16 是常见推荐（凭记忆）"},
+        "video_min_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_max_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "cover_aspects": {"value": ["3:4"], "confidence": "中", "basis": "信息流里封面按 3:4 展示（凭记忆）；别的比例会被裁"}
+      }
+    },
+    {
+      "id": "bilibili",
+      "label": "B站",
+      "title": "required",
+      "tags_inline": false,
+      "structure_basis": "投稿页有必填的标题、单独的标签栏（逐个添加，不写在简介里）和简介（通用常识）",
+      "limits": {
+        "title_min": {"value": null, "confidence": "未填", "basis": "不知道有没有下限"},
+        "title_max": {"value": 80, "confidence": "高", "basis": "投稿标题 80 字是多年稳定、广为人知的限制（未核实）"},
+        "description_max": {"value": 2000, "confidence": "中", "basis": "投稿页简介栏的计数器（凭记忆；早年是 250，后来放宽）"},
+        "tags_max": {"value": 10, "confidence": "中", "basis": "投稿页标签栏「还可以添加 10 个标签」的提示（凭记忆，未核实）"},
+        "tag_max_chars": {"value": 20, "confidence": "中", "basis": "单个标签 20 字以内（凭记忆，未核实）"},
+        "video_aspects": {"value": ["16:9", "9:16"], "confidence": "中", "basis": "以横屏为主，竖屏有专门的播放模式（通用常识）"},
+        "video_min_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_max_seconds": {"value": null, "confidence": "未填", "basis": "普通投稿远长于短剧单集，不填"},
+        "cover_aspects": {"value": ["16:9", "4:3"], "confidence": "中", "basis": "投稿封面长期是 16:9，后来加了 4:3（凭记忆）"}
+      }
+    },
+    {
+      "id": "youtube_shorts",
+      "label": "YouTube Shorts",
+      "title": "required",
+      "tags_inline": true,
+      "structure_basis": "上传页有必填的标题和说明，井号标签写在标题或说明里（通用常识）",
+      "limits": {
+        "title_min": {"value": null, "confidence": "未填", "basis": "不知道有没有下限"},
+        "title_max": {"value": 100, "confidence": "高", "basis": "视频标题 100 个字符是多年稳定、广为人知的限制（未核实）"},
+        "description_max": {"value": 5000, "confidence": "高", "basis": "视频说明 5000 个字符是多年稳定、广为人知的限制（未核实）"},
+        "tags_max": {"value": 15, "confidence": "中", "basis": "超过 15 个井号标签时平台会忽略全部标签（凭记忆，未核实）"},
+        "tag_max_chars": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_aspects": {"value": ["9:16", "1:1"], "confidence": "高", "basis": "Shorts 只认竖版或方形（通用常识）"},
+        "video_min_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_max_seconds": {"value": 180, "confidence": "中", "basis": "2024 年 10 月起上限从 60 秒放宽到 3 分钟（凭记忆，未核实）"},
+        "cover_aspects": {"value": null, "confidence": "未填", "basis": "Shorts 的封面通常从视频里选一帧，不填"}
+      }
+    },
+    {
+      "id": "tiktok",
+      "label": "TikTok",
+      "title": "none",
+      "tags_inline": true,
+      "structure_basis": "上传页只有一栏说明文字，话题标签写在里面（通用常识）",
+      "limits": {
+        "title_min": {"value": null, "confidence": "未填", "basis": "没有单独的标题栏"},
+        "title_max": {"value": null, "confidence": "未填", "basis": "没有单独的标题栏"},
+        "description_max": {"value": null, "confidence": "未填", "basis": "先后见过 300 / 2200 / 4000 几种说法，拿不准，不填"},
+        "tags_max": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "tag_max_chars": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_aspects": {"value": ["9:16"], "confidence": "高", "basis": "竖屏信息流平台的通用常识；横屏也能发，只是不占满屏"},
+        "video_min_seconds": {"value": null, "confidence": "未填", "basis": "不知道"},
+        "video_max_seconds": {"value": null, "confidence": "未填", "basis": "上限随入口不同且改过多次，拿不准，不填"},
+        "cover_aspects": {"value": null, "confidence": "未填", "basis": "不知道"}
+      }
+    },
+    {
+      "id": "other",
+      "label": "其他平台",
+      "title": "optional",
+      "tags_inline": true,
+      "structure_basis": "没有预设：按你要发的那个平台的发布页来",
+      "limits": {
+        "title_min": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"},
+        "title_max": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"},
+        "description_max": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"},
+        "tags_max": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"},
+        "tag_max_chars": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"},
+        "video_aspects": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"},
+        "video_min_seconds": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"},
+        "video_max_seconds": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"},
+        "cover_aspects": {"value": null, "confidence": "未填", "basis": "没有预设，按平台发布页的提示在项目里自己填"}
+      }
+    }
+  ]
+}

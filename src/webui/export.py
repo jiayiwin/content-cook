@@ -10,6 +10,9 @@ manifest.json + 一份 checksums.sha256，输入与凭据一律不进包。这�
 * **manifest 是给收件人看的**：id、标题、导出时间、每一镜有没有首帧/视频、交付物是后期版
   还是装配版、文件清单与大小、程序版本；checksums 让对方能核对文件没坏。
 * **不动原文件**：只读 + 复制；导出目录固定在 ``<output_root>/09_export/``。
+* **发布稿**（``storyvideo/publish.py``）：项目写了发布块才多一个 ``publish/`` 目录——每个平台的文字（给人整段复制）、
+  选好的封面、检查结果；manifest 记每个平台是「已审核可提交 / 待审核 / 有未解决的检查问题」。这只是准备好给人去提交，
+  不是发布：程序不登录、不上传。没写发布块的项目，包的内容与以前一致。
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
 from genkit.version import __version__
+from storyvideo import publish as publish_lib
 from storyvideo.post_layers import DEFAULT_EDGE, dubbing_plan
 from storyvideo.poster import latest as latest_poster_entry
 from storyvideo.poster import poster_dir
@@ -421,6 +425,44 @@ def _disclosure_markdown(disclosure: Mapping[str, Any], spec: Mapping[str, Any])
     return "\n".join(lines)
 
 
+PUBLISH_SUBDIR = "publish"
+
+
+def _write_publish(spec: Mapping[str, Any], dest: Path, output_root: Path, deliverable_path: Path, deliverable_kind: str,
+                   has_deliverable: bool) -> dict[str, Any] | None:
+    """发布稿（storyvideo/publish.py）进包：``publish/README.md`` + 每个平台一个文件夹（``post.md`` 给人整段复制、
+    ``cover.png`` 选了且文件在才有、``checks.json`` 检查结果与用到的上限）。返回 manifest 里的 ``publish`` 块；
+    **项目没写发布块就返回 None、什么都不写**——那样的包跟加这个功能之前一模一样。
+
+    状态按打包这一刻算（跟界面同一个函数），审核标记对的是包里这份成片与封面。措辞只说「准备好给人去提交」：
+    导出不等于已经发出去。
+    """
+
+    entries = publish_lib.block_of(spec)
+    entries = {pid: entry for pid, entry in entries.items() if publish_lib.PLATFORM_ID_RE.fullmatch(pid)}   # id 要拼进路径
+    if not entries:
+        return None
+    final = publish_lib.final_info(deliverable_path, deliverable_kind) if has_deliverable else None
+    rows = [state for state in publish_lib.states(spec, final) if state["id"] in entries]
+    root = dest / PUBLISH_SUBDIR
+    summary: list[dict[str, Any]] = []
+    for state in rows:
+        pid = state["id"]
+        folder = root / pid
+        folder.mkdir(parents=True, exist_ok=True)
+        cover_name = ""
+        if state.get("cover_path") and _copy(Path(state["cover_path"]), folder / "cover.png", output_root):
+            cover_name = "cover.png"
+        (folder / "post.md").write_text(publish_lib.post_markdown(spec, entries[pid], state, cover_file_name=cover_name), encoding="utf-8")
+        (folder / "checks.json").write_text(json.dumps(publish_lib.checks_payload(state), ensure_ascii=False, indent=2) + "\n",
+                                            encoding="utf-8")
+        summary.append({"id": pid, "label": state["label"], "status": state["status"], "status_text": state["status_text"],
+                        "reviewed": state["reviewed"], "reviewed_at": state["reviewed_at"], "problems": len(state["warnings"]),
+                        "cover": bool(cover_name), "folder": f"{PUBLISH_SUBDIR}/{pid}"})
+    (root / "README.md").write_text(publish_lib.readme_markdown(spec, rows), encoding="utf-8")
+    return {"note": publish_lib.HANDOFF_NOTE, "platforms": summary}
+
+
 def build_package(spec: Mapping[str, Any], raw_spec: Mapping[str, Any], dest_dir: Path) -> dict[str, Any]:
     """在 ``dest_dir``（通常是 ``<output_root>/09_export/<id>-<时间>``）里建交付包并打成 zip。
 
@@ -468,6 +510,8 @@ def build_package(spec: Mapping[str, Any], raw_spec: Mapping[str, Any], dest_dir
     qc = _qc_decisions(output_root)
     if qc is not None:
         (dest / "qc.json").write_text(json.dumps(qc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # 发布稿：写了发布块才有 publish/ 目录；没写的项目这里什么都不做
+    publish = _write_publish(spec, dest, output_root, deliverable_path, deliverable_kind, deliverable is not None)
 
     def listing() -> list[dict[str, Any]]:
         rows = []
@@ -493,6 +537,10 @@ def build_package(spec: Mapping[str, Any], raw_spec: Mapping[str, Any], dest_dir
         "total_bytes": sum(f["bytes"] for f in content_files),
         "excluded": ["settings / api keys (~/.storystudio)", "input assets (content/assets)", "ledger (sqlite)", "manifests/"],
     }
+    if publish is not None:
+        # 每个平台的发布稿状态：ready = 已审核、可以拿去提交；pending_review = 待审核；has_problems = 有未解决的检查问题。
+        # 没有「已发布」这种状态——程序不提交，提没提交它不知道
+        manifest["publish"] = publish
     (dest / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     checksum_lines = []
@@ -502,7 +550,7 @@ def build_package(spec: Mapping[str, Any], raw_spec: Mapping[str, Any], dest_dir
 
     zip_path = Path(shutil.make_archive(str(dest.parent / dest.name), "zip", root_dir=str(dest.parent), base_dir=dest.name))
     # files/bytes 跟 manifest 同口径：内容文件（不含 manifest.json 与 checksums.sha256 这两份说明）
-    return {
+    summary = {
         "folder": str(dest),
         "zip": str(zip_path),
         "name": zip_path.name,
@@ -513,6 +561,9 @@ def build_package(spec: Mapping[str, Any], raw_spec: Mapping[str, Any], dest_dir
         "poster": bool(poster),
         "shots": shot_rows,
     }
+    if publish is not None:
+        summary["publish"] = [{"id": row["id"], "status": row["status"]} for row in publish["platforms"]]
+    return summary
 
 
 def verify_checksums(folder: Path) -> list[str]:

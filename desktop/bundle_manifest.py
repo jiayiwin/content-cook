@@ -13,13 +13,14 @@
 from __future__ import annotations
 
 RUNTIME_DATA = (
-    # 短剧：镜头语言库 / 风格骨架 / 题材卡 / 题材 × 镜头搭配 / 形态卡 / 剧本工艺清单
+    # 短剧：镜头语言库 / 风格骨架 / 题材卡 / 题材 × 镜头搭配 / 形态卡 / 剧本工艺清单 / 发布平台约束表
     "skills/ai-short-film/scripts/camera_library.json",
     "skills/ai-short-film/scripts/style_library.json",
     "skills/ai-short-film/scripts/genre_cards.json",
     "skills/ai-short-film/scripts/genre_camera_pairing.json",
     "skills/ai-short-film/scripts/form_cards.json",
     "skills/ai-short-film/scripts/craft_checklist.json",
+    "skills/ai-short-film/scripts/publish_platforms.json",
     # 出图风格卡、配乐预设、播客真人感清单
     "skills/ai-image/scripts/style_cards.json",
     "skills/ai-music/scripts/music_briefs.json",

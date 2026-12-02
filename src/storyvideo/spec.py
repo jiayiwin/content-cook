@@ -55,6 +55,20 @@ def stable_json_hash(value: Any) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+# 不进 source_hash 的顶层键。发布稿（``publish``，storyvideo/publish.py）是成片做完之后才写的发布文字：不进任何提示词与请求，
+# 也不该进任何指纹——source_hash 进装配任务的指纹，按普通后期块走 amend 的话，成片通过之后改一个标题就会让成片作废重装。
+# 所以算 hash 和写冻结快照时都把它拿掉：写没写、怎么改，source_hash 都跟没有这一块时一样（没写的老项目逐字节不变）。
+HASH_EXEMPT_KEYS = ("publish",)
+
+
+def hashable_source(data: Mapping[str, Any]) -> Mapping[str, Any]:
+    """去掉 ``HASH_EXEMPT_KEYS`` 之后的源 spec（算 ``source_hash`` 与冻结快照都用它）；本来就没有这些键时原样返回。"""
+
+    if not any(key in data for key in HASH_EXEMPT_KEYS):
+        return data
+    return {key: value for key, value in data.items() if key not in HASH_EXEMPT_KEYS}
+
+
 def _resolved(path: str | os.PathLike[str]) -> Path:
     return Path(path).expanduser().resolve(strict=False)
 
@@ -598,6 +612,13 @@ def normalize_spec(
     overlay_problems = overlays.validate(normalized.get("delivery"))
     if overlay_problems:
         raise SpecError("；".join(overlay_problems))
+    # 发布稿（storyvideo/publish.py）：只查形状，不改写、不进提示词、不进 source_hash；没写的老项目这里什么都不做
+    if normalized.get("publish") is not None:
+        from . import publish as publish_mod
+
+        publish_problems = publish_mod.validate(normalized["publish"])
+        if publish_problems:
+            raise SpecError("；".join(publish_problems))
     subtitle_language = "bilingual"
     subtitle = normalized.get("subtitle")
     if subtitle is not None:
@@ -1030,7 +1051,7 @@ def normalize_spec(
     normalized["spec_dir"] = str(spec_dir)
     normalized["spec_path"] = str(resolved_spec_path) if resolved_spec_path else None
     normalized["waves"] = waves
-    normalized["source_hash"] = stable_json_hash(original)
+    normalized["source_hash"] = stable_json_hash(hashable_source(original))
     return normalized
 
 
@@ -1061,6 +1082,8 @@ validate_spec = normalize_spec
 
 
 __all__ = [
+    "HASH_EXEMPT_KEYS",
+    "hashable_source",
     "SHOT_SIZES",
     "normalize_shot_size",
     "SCENE_TYPES",

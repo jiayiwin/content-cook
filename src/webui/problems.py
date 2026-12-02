@@ -35,6 +35,9 @@ KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # 张力组的理由里几乎必然有「分歧」，所以必须排在播客前面；两者的 needle 都是独一无二的句头，别的告警里不会出现
     ("craft", ("按工艺清单审稿",)),
     ("genre", ("按题材卡「",)),
+    # 发布稿检查（storyvideo/publish.py）：句头「发布稿（平台）」独一无二；正文里会引用户写的话题标签
+    # （「#播客」「#镜头」这种），什么分类的关键词都可能出现，所以也排在前面
+    ("publish", ("发布稿（",)),
     # AI 播客（DESIGN §50）：告警里有「台词」「时长」「音色」这些别的分类的词，排在它们前面；
     # 「按真人感清单审稿」是播客真人感审稿（podcast/review.py）独一无二的句头，正文是模型写的理由和改法，放最前
     ("podcast", ("按真人感清单审稿", "环节", "书面语", "机械轮流", "分歧", "填充词", "播音腔", "一人独大", "没人插话", "听众问题", "复述问题", "收尾在总结", "冷开场", "播客", "主播")),
@@ -66,7 +69,7 @@ KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("timing", ("beat", "时长", "留白", "覆盖", "重叠")),
     ("text", ("镜号", "文件名", "版本号", "同上", "提示词", "可读文字", "文字")),
 )
-KIND_LABELS = {"craft": "工艺", "genre": "题材", "pairing": "搭配", "form": "形态", "book": "绘本", "image": "出图", "clip": "单条视频", "withhold": "揭示", "contract": "契约", "screenplay": "剧本", "dialogue": "台词", "continuity": "连续性", "performance": "表演", "camera": "镜头", "timing": "时长", "text": "正文", "overlay": "遮挡区", "reference": "参考图", "podcast": "播客", "other": "其他"}
+KIND_LABELS = {"craft": "工艺", "genre": "题材", "pairing": "搭配", "form": "形态", "book": "绘本", "image": "出图", "clip": "单条视频", "withhold": "揭示", "contract": "契约", "screenplay": "剧本", "dialogue": "台词", "continuity": "连续性", "performance": "表演", "camera": "镜头", "timing": "时长", "text": "正文", "overlay": "遮挡区", "reference": "参考图", "podcast": "播客", "publish": "发布稿", "other": "其他"}
 
 
 def classify(text: str) -> str:

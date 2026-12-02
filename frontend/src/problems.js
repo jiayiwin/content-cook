@@ -7,7 +7,7 @@ export const PROBLEM_KINDS = {
   craft: '工艺', genre: '题材', pairing: '搭配', form: '形态', book: '绘本', image: '出图',
   clip: '单条视频', podcast: '播客', withhold: '揭示', contract: '契约', screenplay: '剧本',
   dialogue: '台词', continuity: '连续性', performance: '表演', camera: '镜头', timing: '时长',
-  text: '正文', overlay: '遮挡区', reference: '参考图', other: '其他',
+  text: '正文', overlay: '遮挡区', reference: '参考图', publish: '发布稿', other: '其他',
 }
 // 表里没有的一律落到「其他」：后端将来再加新分类，界面上也只会少一个准确的名字，不会漏英文术语出去
 export const problemKind = (kind) => PROBLEM_KINDS[kind] || '其他'

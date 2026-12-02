@@ -1,0 +1,61 @@
+// publish：成片页「发布稿」卡（components/PublishKit.vue）与它在任务中心、问题卡里的名字。key 是中文原文（含 {n} 占位符）。
+// 「发布」在这里一律说成 publishing copy / submit yourself：这个功能只把文字和封面准备好，不替人发布。
+export default {
+  '发布稿': 'Publishing copy',
+  '起草发布稿': 'Draft publishing copy',
+  '成片 {w}×{h} · {s} 秒': 'Final cut {w}×{h} · {s} s',
+  '把发到各平台要用的标题、简介、话题标签和封面在这里准备好、审过，随交付包一起导出；由你自己去平台的发布页提交——这里不登录、不上传、不替你发布。':
+    'Prepare and review the title, description, hashtags and cover for each platform here; they are exported with the delivery package, and you submit them yourself on each platform\'s publish page — nothing here signs in, uploads or publishes for you.',
+  '平台通常要求给 AI 生成的内容打标：怎么标由你按平台当时的规定决定，工具清单与说明见交付包里的 ai_disclosure.md。':
+    'Platforms usually require AI-generated content to be labeled: how to label it is your call under the platform\'s current rules; the tool list and statement are in ai_disclosure.md inside the delivery package.',
+  '字数与标签上限是经验值，以平台发布页当时的提示为准；表里没填的项不检查。检查在本机做，不花钱。':
+    'Character and hashtag limits are rules of thumb — the platform\'s publish page is the authority; items left blank in the table are not checked. Checks run locally and cost nothing.',
+  '还没选平台：勾上要发的平台，每个平台各写一份。': 'No platform picked yet: check the platforms you will post to and write one copy for each.',
+  '标题（这个平台必填）': 'Title (required on this platform)',
+  '这个平台没有单独的标题栏：想放的那句话写进简介开头。': 'This platform has no separate title field: put that line at the start of the description.',
+  '简介': 'Description',
+  '含话题标签': 'including hashtags',
+  '超出 {n} 字': '{n} characters over',
+  '超出 {n} 个': '{n} over',
+  '不到下限 {n} 字': 'under the minimum of {n} characters',
+  '{n} 字（没有上限可查）': '{n} characters (no limit to check)',
+  '{n} 个（没有上限可查）': '{n} (no limit to check)',
+  '标签（用空格或逗号隔开；这个平台有单独的标签栏）': 'Tags (separate with spaces or commas; this platform has its own tag field)',
+  '话题标签（用空格或逗号隔开，不用写 #；这个平台的话题写在简介里）': 'Hashtags (separate with spaces or commas, no # needed; on this platform they go inside the description)',
+  '不选（到平台发布页上从视频里挑一帧）': 'None (pick a frame from the video on the platform\'s publish page)',
+  '海报（最新一张）': 'Poster (latest)',
+  '海报（还没有，先在上面生成）': 'Poster (none yet — generate one above first)',
+  '{shot} 的首帧': 'First frame of {shot}',
+  '{shot} 的首帧（文件不在了）': 'First frame of {shot} (file is gone)',
+  '备注（给去提交的人看：发布时间、合集、要 @ 谁；会进导出的文字）': 'Notes (for whoever submits it: timing, series, who to @; included in the exported text)',
+  '按发布页改上限': 'Adjust limits to match the publish page',
+  '平台发布页上提示的数跟这里不一样，就以它为准填进来：留空 = 用表里的值，0 = 不检查这一项。只影响这个项目。':
+    'If the platform\'s publish page shows a different number, enter that one: blank = use the table value, 0 = skip this check. Affects this project only.',
+  '标题字数上限': 'Title character limit',
+  '简介字数上限': 'Description character limit',
+  '话题标签个数上限': 'Hashtag count limit',
+  // 置信度的三档（高 / 中 / 低）在 en.js 里已经有了，这里只补「未填」
+  '置信度': 'confidence',
+  '未填': 'not filled',
+  '表里没填，不检查': 'blank in the table — not checked',
+  'AI 草稿（{model} · {time}）：只是草稿，要你改、你审。': 'AI draft ({model} · {time}): only a draft — edit and review it yourself.',
+  '填入': 'Fill in',
+  '上次 AI 起草没有给出这个平台能用的稿子——再起草一次，或自己写。': 'The last AI draft gave nothing usable for this platform — draft again, or write it yourself.',
+  '表单有改动还没保存：下面的检查结果和审核状态是按上次保存的那一份算的。': 'The form has unsaved changes: the check results and review status below reflect the last saved copy.',
+  '没有发现超限（按约束表里填了的项查过）。': 'Nothing over the limits (checked against the items filled in the table).',
+  '这个平台的稿子还没保存过：保存后才有检查结果，才能审核。': 'This platform\'s copy has not been saved yet: save it to get check results and to review it.',
+  '还没有成片：画幅和时长两项查不了，也还不能标为已审核。': 'No final cut yet: aspect ratio and length cannot be checked, and it cannot be marked as reviewed.',
+  '记的是这一刻的稿子、封面和成片；之后三样里任何一样变了，会自动回到待审核。': 'This records the copy, cover and final cut as they are now; if any of the three changes later, it goes back to awaiting review.',
+  '已审核：我看过这份稿子、封面和成片': 'Reviewed: I have checked this copy, cover and final cut',
+  '审核之后稿子、封面或成片改过——看一遍再重新勾选。': 'The copy, cover or final cut changed after the review — look it over and check the box again.',
+  '保存发布稿': 'Save publishing copy',
+  '发布稿已保存': 'Publishing copy saved',
+  'AI 起草{cost}，为勾选的平台各写一份草稿；不会自动填入。': 'AI draft{cost}: writes one draft per checked platform; nothing is filled in automatically.',
+  '先勾选至少一个平台，再起草': 'Check at least one platform before drafting',
+  '{cost}：为勾选的 {n} 个平台（{names}）各起草一份发布稿。不会自动重试；草稿不会自己填进表单，要你点「填入」再改、再审。继续？':
+    '{cost}: drafts publishing copy for the {n} checked platforms ({names}). No automatic retries; the draft is not put into the form by itself — click "Fill in", then edit and review. Continue?',
+  'AI 草稿已写好，点「填入」再改': 'AI draft ready — click "Fill in", then edit',
+  '会用 AI 草稿替换「{name}」现在的标题、简介和话题标签（封面、备注不动；替换后还没保存）。继续？':
+    'This replaces the current title, description and hashtags for "{name}" with the AI draft (cover and notes stay; nothing is saved until you save). Continue?',
+  '项目已开始制作也能改发布稿：它不进任何提示词，不会让任何镜或成片重出。': 'You can still edit publishing copy after production has started: it never enters a prompt and never causes a shot or the final cut to be redone.',
+}

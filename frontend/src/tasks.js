@@ -15,6 +15,7 @@ export const KIND_LABELS = {
   'post': '后期合成',
   'poster': '海报',
   'export': '导出交付包',
+  'publish-draft': '起草发布稿',
   'compare': '多模型对比',
   'install-asr': '安装语音识别',
   'asr-model': '下载识别模型',

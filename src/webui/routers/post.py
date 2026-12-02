@@ -28,6 +28,7 @@ from pydantic import BaseModel
 from genkit.store import RunCollisionError
 from storyvideo.asr_qc import failed_shot_ids, retake_reason, run_asr_qc
 from storyvideo import overlays, subtitles
+from storyvideo import publish as publish_lib
 from storyvideo.assembly import AssemblyError, delivery_settings
 from storyvideo.post_layers import DUB_MODES, compose_post, dubbing_plan, font_status, music_file_problem, music_tracks
 from storyvideo.post_layers import validate_silence, validate_voice_over_extras
@@ -47,7 +48,7 @@ from ..uploads import UploadContentError, accept_audio
 
 router = APIRouter(tags=["post"])
 
-EDITABLE_KEYS = ("voice_over", "post_graphics", "design_notes", "subtitle", "delivery")
+EDITABLE_KEYS = ("voice_over", "post_graphics", "design_notes", "subtitle", "delivery", "publish")
 # delivery 只收交付面遮挡区两个键（DESIGN §27）；宽高/帧率是装配合同，不在这里改
 DELIVERY_EDITABLE = overlays.OVERLAY_KEYS
 
@@ -132,6 +133,7 @@ class PostLayersEdit(BaseModel):
     design_notes: str | None = None
     subtitle: dict[str, Any] | None = None
     delivery: dict[str, Any] | None = None   # 只认 overlay_preset / overlay_regions
+    publish: dict[str, Any] | None = None    # 发布稿（storyvideo/publish.py）：{platforms: {平台: 稿子}}；审核标记不从这里收
 
 
 def _merge_delivery(current: Any, patch: dict[str, Any]) -> dict[str, Any]:
@@ -356,6 +358,12 @@ def _validate_post_blocks(spec: dict[str, Any]) -> list[str]:
     shots_by_id = {str(s.get("id")): s for s in shots}
     errors.extend(subtitles.validate(spec.get("subtitle")))
     errors.extend(overlays.validate(spec.get("delivery")))
+    # 发布稿：形状 + 选作封面的镜号得是本集的镜（它会拼进首帧路径）
+    errors.extend(publish_lib.validate(spec.get("publish")))
+    for pid, entry in publish_lib.block_of(spec).items():
+        cover = entry.get("cover")
+        if isinstance(cover, dict) and cover.get("kind") == "frame" and str(cover.get("shot")) not in shot_ids:
+            errors.append(f"publish.platforms.{pid}.cover 的 shot「{cover.get('shot')}」不是本集的镜号")
     vo = spec.get("voice_over")
     if vo is not None:
         if not isinstance(vo, dict):
@@ -479,6 +487,17 @@ def put_post_layers(episode_id: str, edit: PostLayersEdit) -> dict[str, Any]:
                 mutated[key] = block
             else:
                 mutated.pop(key, None)
+        elif key == "publish":
+            # 先按原样校验（清洗会把写坏的项悄悄丢掉，那样用户不知道哪里没存上），再收成存盘的样子；
+            # 审核标记只沿用盘上已有的，请求体里带来的不认（见 publish.clean_block）
+            shape = publish_lib.validate(value)
+            if shape:
+                raise HTTPException(400, "改动没通过校验，没有写盘：" + "；".join(shape))
+            block = publish_lib.clean_block(value, original.get("publish"))
+            if block:
+                mutated[key] = block
+            else:
+                mutated.pop(key, None)
         else:
             if value:
                 mutated[key] = value
@@ -495,6 +514,13 @@ def put_post_layers(episode_id: str, edit: PostLayersEdit) -> dict[str, Any]:
         raise HTTPException(400, f"改动没通过校验，没有写盘：{humanize(exc)}") from exc
     if not changed:
         return {"status": "unchanged", "changed_keys": [], "locked": is_locked(spec["output_root"])}
+    return write_post_blocks(episode_id, path, spec, original, mutated, changed)
+
+
+def write_post_blocks(episode_id: str, path: Path, spec: dict[str, Any], original: dict[str, Any], mutated: dict[str, Any],
+                      changed: list[str]) -> dict[str, Any]:
+    """后期块落盘的唯一出口：未冻结直接原子写；已冻结写完走 ``amend``，没被接受就把文件恢复原样。
+    ``put_post_layers`` 和发布稿的「标为已审核」（routers/publish.py）都从这里写，不另开写 spec 的路。"""
 
     atomic_write_json(path, mutated)
     locked = is_locked(spec["output_root"])
@@ -509,7 +535,11 @@ def put_post_layers(episode_id: str, edit: PostLayersEdit) -> dict[str, Any]:
         except RUNNER_ERRORS as exc:
             atomic_write_json(path, original)
             raise HTTPException(400, f"修订失败，文件已恢复：{humanize(exc)}") from exc
-    return {"status": (amend or {}).get("status", "saved"), "changed_keys": changed, "locked": locked, "amend": amend}
+    status = (amend or {}).get("status", "saved")
+    if status == "unchanged":
+        # 只改了发布稿：它不进 source_hash，amend 看不出差别——但文件确实写了，回「已保存」而不是「没有变化」
+        status = "saved"
+    return {"status": status, "changed_keys": changed, "locked": locked, "amend": amend}
 
 
 @router.get("/api/episodes/storyvideo/{episode_id}/post-layers/insert-preview/{insert_id}")
