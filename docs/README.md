@@ -46,6 +46,7 @@ Contracts for each module (fields, APIs, rules); all in Chinese.
 | [music-spec.md](music-spec.md) | Music module / 配乐模块 |
 | [podcast-spec.md](podcast-spec.md) | AI podcast module / AI 播客模块 |
 | [scriptlab-spec.md](scriptlab-spec.md) | Script lab module / 剧本工作台模块 |
+| [topics-spec.md](topics-spec.md) | Topic picking module: trend sources, topic cards, scoring / 选题模块：热点来源、选题卡、打分 |
 | [local-models-spec.md](local-models-spec.md) | Local model support: scanning, adapters, ComfyUI workflow mapping / 本机模型支持：扫描、适配器、ComfyUI 工作流映射 |
 | [image-style-cards.md](image-style-cards.md) | Image style cards and image prompt dialects / 出图风格卡与图像方言 |
 | [prompt-patterns.md](prompt-patterns.md) | How to write prompts for long single-shot videos / 长单镜视频提示词的写法 |
@@ -54,6 +55,7 @@ Contracts for each module (fields, APIs, rules); all in Chinese.
 
 | Document / 文档 | Language / 语言 | Contents / 内容 |
 |---|---|---|
+| [easel-gap.md](easel-gap.md) | 中文 | Comparison with ZJU-REAL/Easel: what was adopted, changed or left out / 与 Easel 的对照：采纳了什么、改了什么、不学什么 |
 | [drama-skills-gap.md](drama-skills-gap.md) | 中文 | Item-by-item comparison with zenstory-ai/drama-skills and what was adopted / 与 zenstory-ai/drama-skills 的逐项对照和取舍 |
 | [script-craft-gap.md](script-craft-gap.md) | 中文 | Script craft checklist: which criteria became static checks and which go to model review / 剧本工艺清单：哪些判据做成静态检查、哪些交给模型审稿 |
 

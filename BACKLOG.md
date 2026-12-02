@@ -2,6 +2,29 @@
 
 status: 2026-09-07｜每项带验收标准；「已验证」指本机测试或真实账号跑过，「未验证」指只有替身测试或只写了配置。
 
+## M9 · 对照 Easel 的一批（2026-12-02）
+
+需求：对照开源项目 Easel，把值得借的做法落地。逐项对照与取舍见 `docs/easel-gap.md`，设计见 DESIGN §58–§64。这一批全部只有替身测试和本机合成素材的测试，另用一个真实项目的副本跑过成片验收与台词识别（十镜、五句台词，开口 / 收口都记下了）。
+
+- [x] **台词识别记时间**（DESIGN §60）：开口 / 收口 / 逐句时间窗 + 视频指纹；四态处置建议；入出点截掉台词的问题卡与一键采用；字幕窗优先用识别时间；按模型累计台词实测记录并进能力检查。验收：`tests/test_asr_timing.py`、`frontend/tests/asr-timing.test.js`。未验证：真实视频模型出片（配乐 / 环境声 / 多人）上的对齐精度；提醒阈值没用真实数据校准；制作中采用入出点的修订全链路没用真视频跑过。
+  - [x] 识别引擎在无人声片段上的片尾套话（字幕署名 / 求关注 / 感谢观看）不算多余语音：真实项目里两条无台词的镜被识别成同一句字幕署名，原逻辑会建议重拍，带 `--record-retakes` 还会自动记重拍。验收：`tests/test_asr_hallucination.py`。套话表是经验清单，只收了见过和常见的几种。
+- [x] **台词契约**（DESIGN §59）：`lines[].at` 进三种方言提示词 + 开口秒静态检查 + 生成前台词时长硬门（开始制作 / `storyvideo prepare` 拦下可强制，生成预估点名）。验收：`tests/test_dialogue_contract.py`、`frontend/tests/dialogue-contract.test.js`、金丝雀 `S6_TIMED` / `TIMED_*`。未验证：真实模型是否按秒开口；手写台词镜补的那句会不会让模型把台词念两遍。
+- [x] **成片自动验收**（DESIGN §61）：十项本机检查（ffmpeg / ffprobe，不花钱），登记表 + 四态 + 没跑不算通过；`storyvideo final-check`、`/final-checks` 接口、成片页验收卡、问题卡「成片验收」；装配版新增 `manifests/assembly.json`。验收：`tests/test_final_checks.py`、`tests/test_webui_final_checks.py`、`frontend/tests/final-checks.test.js`。未验证：真实生成镜头上黑场 / 冻结 / 静音的误报率；ffmpeg 6.0 以外的版本。
+- [x] **看帧自检**（DESIGN §62）：文本角色可带图；按 spec 出封闭核对单，模型只答看到了什么，由程序比对；一镜一次请求。验收：`tests/test_vision_review.py`、`frontend/tests/vision-review.test.js`。未验证：没有真实多模态模型跑过——数人、抄中文字、判俯仰的准确率和各网关的带图兼容性都未知。
+- [x] **发布稿（人工发布包）**（DESIGN §63）：平台约束表 + spec `publish` 块（不进 `source_hash`）+ 本机检查 + 审核哈希 + AI 起草 + 交付包 `publish/`。验收：`tests/test_publish_kit.py`、`frontend/tests/publish-kit.test.js`。未验证：表里的平台数字没有向平台核实；真实模型的起草质量；只接了短剧。
+- [x] **选题 `topics`**（DESIGN §64，`docs/topics-spec.md`）：自配热点来源（RSS / JSON 映射 / 插件采集器，点了才联网，防 SSRF）→ 选题卡（1 次文本请求出几个角度，分项分由程序按权重合成）→ 预填到短剧 / 单条视频新建页。验收：`tests/test_topics.py`、`frontend/tests/topics.test.js`。未验证：真实文本模型的选题质量与打分是否靠谱；系统代理下的抓取；示例来源之后的可用性。
+- [x] **字体集合挑简体字面 + 文档命令过解析器**（DESIGN §58）。验收：`tests/test_fontfaces.py`、`tests/test_cli_docs_drift.py`。未验证：没有在真实的 Linux / macOS 字体上跑过。
+
+这一批留下的待办：
+- [ ] 以上各项的「未验证」拿真实模型和真实成片跑一遍：先跑成片验收和台词识别（本机、不花钱），再用一个支持看图的文本模型试看帧自检。
+- [ ] 无台词镜的「人物不说话」约束：通用与 Seedance 方言里现在没有，直接加会让老项目的提示词漂移，要做成可选开关（起草的新项目默认开）。
+- [ ] 配音句按识别到的原声时间落位（现在按均分槽排），口型会更贴。
+- [ ] 成片验收：有意黑屏镜头的豁免声明；验收结果进交付包。
+- [ ] 发布稿接到单条视频、绘本、播客；约束表的依据在英文界面仍是中文。
+- [ ] 镜头编辑器还没有 `use_seconds` / `cut_in` / 对白模式的输入框（除了「采用建议入出点」那个按钮，仍要手改 JSON）。
+- [ ] 选题模块在首页与侧栏的位置（现在排最后）；打分权重要不要拿真实数据校准；示例来源里两条读的是平台网页自用的未公开接口，要不要留。
+- [ ] 本机开发环境里 `tests/test_packaging_files.py::test_sdist_contains_no_tests` 失败：虚拟环境的 setuptools 是 65.5，读不了 `license = "MIT"` 的写法（`pyproject.toml` 要求 ≥77），升级 setuptools 即可，与这一批无关。
+
 ## M8 · 内容创作工具（2026-09-09 定位调整）
 
 需求：定位从 AI 短剧平台调整为内容创作工具，短剧只是其中一个功能模块。设计见 DESIGN §38。

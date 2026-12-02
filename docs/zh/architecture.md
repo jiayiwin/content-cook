@@ -131,7 +131,7 @@ flowchart TD
 | `podcast` | AI 播客 | `spec`、`lint`、`craft`、`review`、`audio`、`export` |
 | `script` | 剧本工作台 | `spec`、`lint`、`craft`、`review`、`use` |
 
-模块注册表 `webui.modules.MODULES` 列出九个模块，`GET /api/modules` 把它交给界面：
+模块注册表 `webui.modules.MODULES` 列出十个模块，`GET /api/modules` 把它交给界面：
 
 | 模块 id | 界面路由 | 内容目录 | 引擎包 |
 |---|---|---|---|
@@ -144,6 +144,7 @@ flowchart TD
 | `music` 配乐 | `/music` | `content/music` | `music` |
 | `podcast` AI 播客 | `/podcast` | `content/podcast` | `podcast` |
 | `script` 剧本工作台 | `/script` | `content/script` | `script` |
+| `topics` 选题 | `/topics` | `content/topics` | `topics` |
 
 ### 仓库里的其他目录
 

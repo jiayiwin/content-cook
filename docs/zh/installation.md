@@ -402,7 +402,7 @@ python -m PyInstaller desktop/storystudio.spec --noconfirm
 
 - faster-whisper、ctranslate2、onnxruntime、numpy、torch 等大件被排除（台词识别按 §3.5 另装）；tkinter、测试框架等也不进包。
 - `skills/` 和 `examples/` 只按 `desktop/bundle_manifest.py` 的白名单逐个文件带：镜头库、风格库、风格卡、审稿清单、
-  三个内置 ComfyUI 工作流、9 个示例项目，外加许可文件 `LICENSE` 和 `docs/third-party-notices.md`。
+  三个内置 ComfyUI 工作流、10 个示例项目，外加许可文件 `LICENSE` 和 `docs/third-party-notices.md`。
 - 插件、测试、`frontend/` 源码都不进包。
 
 `desktop/verify_bundle.py` 在构建后检查产物，出现下面任何一种就以退出码 1 失败：

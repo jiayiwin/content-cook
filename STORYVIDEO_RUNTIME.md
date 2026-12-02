@@ -112,6 +112,7 @@ storyvideo review DEMO-1 videos --decision pass --reviewer your-name
 
 # 本地装配成片并等待 final 审片
 storyvideo run DEMO-1 --through assemble
+storyvideo final-check DEMO-1                      # 可选：成片自动验收（本机 ffmpeg，不花钱），不替人裁决
 storyvideo review DEMO-1 final --decision pass --reviewer your-name
 
 # 后期层：旁白、整屏插卡、画面文字、角标、静音、配乐、混音

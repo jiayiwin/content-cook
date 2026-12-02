@@ -80,6 +80,9 @@ def register(api):           # 必填；只做登记——不联网、不起子�
 | `add_capabilities({(role, adapter_id, model_prefix): caps})` | 能力表条目（画幅、尺寸档、时长、分辨率、参考图上限……），开始制作前的能力检查和分辨率对齐都用它；配乐这一档的 `counts` / `reference_images` / `max_reference_images` 会收紧配乐模块的条数与参考图上限（见 [music-spec.md](music-spec.md) §1） | 来源必须是本插件登记的；键不能已存在 |
 | `add_i18n(exact={}, patterns=[])` | 英文界面的翻译：精确表（中文原文 → 英文）和正则表 | 正则必须用 `^…$` 锚定整句（可带 `(?s)` 之类的前缀标志）；精确表碰到核心已有的条目时核心优先 |
 | `add_failure_hints(kind, needles)` | 给失败分类补来源自己的措辞（正则，不分大小写） | `kind` 是 config / ratelimit / quota / moderation / timeout 之一 |
+| `add_trend_collector(collector_id, fetch, *, label, hint="")` | 登记一个热点采集器（「选题」模块的热点来源，见 [topics-spec.md](topics-spec.md)）：用户在「热点来源」里选它建一条来源，点「刷新热点」时核心在后台任务里调 `fetch(options)` | id 规则同来源 id，不能跟别的插件重名；`fetch` 返回列表，每条 `{"title": 必填, "url", "heat", "time", "summary"}`；返回的内容照样过核心的清洗；抛异常只记成这条来源抓取失败，原文进日志不进界面 |
+
+文本来源要支持「看帧自检」（把首帧 / 视频帧发给模型核对），适配器需实现 `complete_json_with_images` 并设 `supports_image_input = True`；不实现时基类会抛 `ProviderUnsupported`，界面提示换一个支持图片输入的模型。
 | 只读属性 `name` / `plugin_dir` / `home_dir` / `api_version` / `core_version` / `log` | 日志器叫 `storystudio.plugins.<名字>` | — |
 
 插件的翻译正则排在核心规则前面（这样不会被核心的宽泛规则抢先），所以必须锚定整句，免得盖住核心文案。

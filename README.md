@@ -8,8 +8,8 @@ English | [中文](README.zh-CN.md)
 **An AI content creation workbench that runs on your own computer: you bring the models, your data stays
 local, and every paid run tells you how many requests it will send before anything is spent.**
 
-Short dramas, picture books, podcasts, single video clips, sticker packs, portrait sets, music and script
-polishing: nine modules share one workbench, with common model settings, a voice library, a unified
+Topic picking, short dramas, picture books, podcasts, single video clips, sticker packs, portrait sets, music and
+script polishing: ten modules share one workbench, with common model settings, a voice library, a unified
 gateway, a task centre, a trash bin and exports. You connect the models yourself (cloud accounts,
 OpenAI-compatible gateways or models running on your machine). Projects, outputs, ledgers and API keys are
 stored only on your computer; what is sent to model providers is listed under
@@ -102,7 +102,7 @@ Shared across modules:
   (validated before it is written).
 - **Task centre**, **Trash** (deletions can be restored), recent projects, per-module delivery exports, and a
   bilingual Chinese / English UI.
-- **Sample projects**: nine ship with the app. Every module home page except the script lab can copy one
+- **Sample projects**: ten ship with the app. Every module home page except the script lab can copy one
   into your own project, free of charge.
 
 See the [architecture guide](docs/en/architecture.md) for how modules and shared services are layered.
@@ -313,6 +313,7 @@ storyvideo run DEMO-1 --through videos
 storyvideo asr-qc DEMO-1 --record-retakes    # dialogue-recognition gate (optional, needs faster-whisper)
 storyvideo review DEMO-1 videos --decision pass
 storyvideo run DEMO-1 --through assemble     # assemble the cut locally; the final review gate comes next
+storyvideo final-check DEMO-1                # automatic final-cut checks (local ffmpeg, free; with --strict a failure exits 4)
 storyvideo review DEMO-1 final --decision pass
 storyvideo post DEMO-1                       # post layers: narration + cards + on-screen text + mix
 storyvideo amend DEMO-1                      # accept a post-freeze edit limited to post-production blocks
@@ -496,6 +497,12 @@ The ideas behind the drama rules for seams (entry / exit state), performance and
 come from the video-director guidelines of [waoowaoo](https://github.com/waooAI/waoowaoo) (Elastic License
 2.0), and the prompt canary borrows its prompt-canary approach. None of its code, prompts or text is used, so
 it is credited here only.
+
+The ideas behind recording when speech starts and ends in each shot, the per-line start second and the
+dialogue-length gate, the automatic final-cut checks, the frame self-check, the manual publishing kit and
+the topic module come from [Easel](https://github.com/ZJU-REAL/Easel) (Apache-2.0); the comparison and the
+choices made are in [docs/easel-gap.md](docs/easel-gap.md) (Chinese). None of its code, prompts or text is
+used, so it is acknowledged here only.
 
 Where each bundled data file comes from, and which ones are excerpts versus written for this project, is
 listed under "来源与许可" (sources and licences) in [skills/README.md](skills/README.md).

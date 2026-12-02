@@ -14,6 +14,7 @@
 | `genre_camera_pairing.json` | `storyvideo.pairing` | 题材卡 × 镜头产线的搭配提示（只做软告警） |
 | `form_cards.json` | `storyvideo.forms` | 5 张交付形态卡：默认画幅 / 单镜时长 / 字幕、必带项、运动预算句、构图句 |
 | `craft_checklist.json` | `storyvideo.craft_review`、`script.review` | 剧本工艺审稿清单（张力 / 情绪可见 / 节奏 / 合规） |
+| `publish_platforms.json` | `storyvideo.publish` | 发布稿的平台约束表（字数 / 标签 / 画幅 / 时长 / 封面），每项带置信度与依据；全是经验值，没有向平台核实 |
 
 `camera_library.json` 与 `style_library.json` 就是数据源本身：直接改 JSON，或在应用的「配置」页里改；
 写盘前 `storyvideo.config_validate` 会查 id 重复和互相引用。改了进提示词的字段（`prompt_cn` / `prompt_en`、构图句、运动预算句）
@@ -31,6 +32,12 @@
 ## ai-music/scripts — 配乐
 
 `music_briefs.json`：配乐预设 brief，由 `music.briefs` 读取。
+
+## ai-topic/scripts — 选题
+
+`scoring_dimensions.json`：选题打分的维度、权重、分档与否决规则（本项目自定的经验权重，不是测量结果），由 `topics.scoring` 读取；设置目录下的 `topic_scoring.json` 可覆盖。
+
+`sample_sources.json`：热点来源的示例清单（不是默认开启的来源，用户点了才添加），由 `topics.sources` 读取。
 
 ## local-models/workflows — 本地 ComfyUI 工作流
 

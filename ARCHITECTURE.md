@@ -22,7 +22,7 @@
 | 后期 | `storyvideo.post_layers` | 旁白 VO、整屏插卡、画面文字、交叉溶解时间线、混音 | 不改生成产物 |
 | 新界面 | `frontend/`（Vite + Vue 3）→ `src/webui/static/app/` | 资源为中心的三栏工作台（DESIGN §11）；只通过 HTTP 调后端，不依赖桌面壳的 JS 桥；hash 路由 | 不含业务规则，所有校验在后端 |
 | 旧界面 | `webui` | 项目列表、逐镜卡片、QC、生成、成片面板、基础配置（镜头库/风格库）、模型设置、空状态引导；`routers/system.py` 的 `/api/health` 给界面报版本、ffmpeg、角色配置状态；`routers/scripts.py` 的 `/api/examples` 提供示例剧集复制 | — |
-| 模块注册表 | `webui.modules` + `webui.branding` + `webui.routers.modules` | 内容创作工作台的功能模块表（短剧、图片工作台、单条视频、绘本、表情与头像、纪念写真、配乐、AI 播客、剧本工作台）、产品名唯一来源、`/api/modules`；列表 / 概览 / 任务带 `module` 标签（DESIGN §38） | 不搬内容目录，不改任何产线接口 |
+| 模块注册表 | `webui.modules` + `webui.branding` + `webui.routers.modules` | 内容创作工作台的功能模块表（短剧、图片工作台、单条视频、绘本、表情与头像、纪念写真、配乐、AI 播客、剧本工作台、选题）、产品名唯一来源、`/api/modules`；列表 / 概览 / 任务带 `module` 标签（DESIGN §38） | 不搬内容目录，不改任何产线接口 |
 | 制作中也能改 | `webui.revise` + `webui.routers.revise` | 一次编辑 → 逐镜比较编译后的请求算出作废/可复用 → 复制成新版本并带走产物与裁决 → import_legacy 进入制作 | 不改旧版本、不碰运行时 |
 | 模型能力表 | `genkit.capabilities` | (角色, 适配器, 模型前缀) → 参数范围；开始制作前检查 spec | 表是数据，不做网络查询 |
 | 模型目录 | `genkit.model_catalog` | 拉 OpenRouter 公开模型列表缓存到本机；参数区间覆盖能力表，id/模态/参考图检查 | 只在用户点「拉取」时联网 |

@@ -447,7 +447,7 @@ PyInstaller then leaves its intermediate files in the repository's `build/` fold
 - Large optional pieces are excluded: faster-whisper, ctranslate2, onnxruntime, numpy, torch and others
   (install ASR separately as in §3.5). tkinter and test frameworks are left out too.
 - From `skills/` and `examples/`, only the files on the whitelist in `desktop/bundle_manifest.py` are included:
-  camera library, style library, style cards, review checklists, three built-in ComfyUI workflows and nine sample
+  camera library, style library, style cards, review checklists, three built-in ComfyUI workflows and ten sample
   projects, plus the licence files `LICENSE` and `docs/third-party-notices.md`.
 - Plugins, tests and the `frontend/` sources are never bundled.
 

@@ -140,7 +140,7 @@ A few rules hold everywhere:
 | `podcast` | AI podcast | `spec`, `lint`, `craft`, `review`, `audio`, `export` |
 | `script` | Script lab | `spec`, `lint`, `craft`, `review`, `use` |
 
-The module registry `webui.modules.MODULES` lists nine modules and `GET /api/modules` hands it to the UI:
+The module registry `webui.modules.MODULES` lists ten modules and `GET /api/modules` hands it to the UI:
 
 | Module id | UI route | Content folder | Engine |
 |---|---|---|---|
@@ -153,6 +153,7 @@ The module registry `webui.modules.MODULES` lists nine modules and `GET /api/mod
 | `music` Music | `/music` | `content/music` | `music` |
 | `podcast` AI podcast | `/podcast` | `content/podcast` | `podcast` |
 | `script` Script lab | `/script` | `content/script` | `script` |
+| `topics` Topic picking | `/topics` | `content/topics` | `topics` |
 
 ### Other folders in the repository
 
