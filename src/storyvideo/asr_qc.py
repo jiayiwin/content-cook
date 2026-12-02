@@ -25,6 +25,28 @@ DEFAULT_MODEL = "small"
 DEFAULT_THRESHOLD = 0.3   # 字错率 ≤ 30% 判通过；ASR 自身对同音字/繁简有噪声，20% 以内基本都是识别噪声
 REVIEW_BAND = 0.45        # 30%—45% 判「待人耳复核」（错字以同音字为主、人耳能听懂的那种），不自动记重摇
 STRAY_SPEECH_MIN_CHARS = 3  # 无台词镜里识别出 ≥3 个字 → 多余语音（模型自己编了台词）
+
+# 识别引擎的「幻听」：Whisper 在没有人声的片段（纯环境声、纯配乐、静音）上会吐出训练语料里的片尾套话——
+# 字幕组署名、求关注、感谢观看。它们不是视频里的人声，不能算「无台词镜冒出了多余语音」：那一类会被自动记成重拍，
+# 重拍是要花钱的。只在**整段识别结果就是一句套话**时才当幻听（去掉标点空格后整句匹配）；套话前后还有别的字，
+# 说明确实有人在说话，照常算多余语音。真实出片里见过的是第一条（两镜无台词的镜各被识别成同一句字幕署名）。
+_HALLUCINATED_CREDITS = re.compile(
+    r"(?:(?:中文)?字幕(?:by|由|组|君|志愿者|制作|提供|翻译|校对|来自)?[一-鿿0-9A-Za-z]{0,16}"
+    r"|[一-鿿0-9A-Za-z]{0,12}(?:amaraorg|社区提供)[一-鿿0-9A-Za-z]{0,8}"
+    r"|请不吝点赞订阅转发打赏[一-鿿0-9A-Za-z]{0,16}"
+    r"|(?:谢谢|感谢)(?:大家|各位)?(?:的)?(?:观看|收看|收听|聆听)"
+    r"|(?:优优独播剧场|yoyotelevisionseriesexclusive)[一-鿿0-9A-Za-z]{0,40}"
+    r"|subtitles?by[0-9A-Za-z]{0,40}"
+    r"|(?:thanks|thankyou)(?:somuch)?forwatching)",
+    re.IGNORECASE,
+)
+
+
+def is_hallucinated_credit(heard: str) -> bool:
+    """整段识别结果是不是一句识别引擎自己编的片尾套话（字幕署名 / 求关注 / 感谢观看）。"""
+
+    text = normalize(heard)
+    return bool(text) and _HALLUCINATED_CREDITS.fullmatch(text) is not None
 REPORT_SCHEMA = 2         # 2 = 行里带时间与视频指纹；1 = 只有文字（老报告，照常能读）
 # 逐句对时间：一句台词里至少这么大比例的字在识别文字里按顺序对上，才给这句时间；不够就留空（宁缺毋滥）
 LINE_MATCH_MIN = 0.6
@@ -66,6 +88,9 @@ def judge(expected: str, heard: str, *, threshold: float = DEFAULT_THRESHOLD) ->
 
     value = cer(expected, heard)
     if value is None:
+        if is_hallucinated_credit(heard):
+            # 识别引擎在无人声片段上的套话：不算多余语音，听到的原文留着给人看
+            return {"status": "no_lines", "cer": None, "expected": expected, "heard": heard, "hallucination": True}
         stray = len(normalize(heard)) >= STRAY_SPEECH_MIN_CHARS
         return {"status": "stray" if stray else "no_lines", "cer": None, "expected": expected, "heard": heard}
     if not normalize(heard):
@@ -368,6 +393,8 @@ def run_asr_qc(
         heard = _as_transcript(fn(video))
         chars = char_times(heard.segments)
         row: dict[str, Any] = {"shot_id": shot_id, **judge(expected, str(heard), threshold=threshold)}
+        if row.get("hallucination"):
+            chars = []   # 识别引擎自己编的套话不是人声：不记开口 / 收口，免得被当成真有人说话
         row["speech_start"] = round(chars[0][1], 3) if chars else None
         row["speech_end"] = round(chars[-1][2], 3) if chars else None
         row["line_times"] = align_lines(lines, chars)
