@@ -26,6 +26,7 @@ import time
 from typing import Any
 import uuid
 
+from .fontfaces import drawtext_font
 from .media import MediaInfo, MediaValidationError, validate_media
 
 
@@ -819,7 +820,8 @@ def _choose_font(spec: Mapping[str, Any], explicit: str | os.PathLike[str] | Non
     candidates.append(Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
     for candidate in candidates:
         if candidate is not None and candidate.is_file():
-            return candidate.resolve()
+            # 字体集合里要用的字面不是第 0 个时（Noto CJK 的第 0 个是日文字形），换成抽出来的单字面文件
+            return drawtext_font(candidate.resolve())
     requested = f": {configured}" if configured else ""
     raise AssemblyError(f"no usable subtitle font was found{requested}")
 

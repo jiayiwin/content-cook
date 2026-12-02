@@ -35,6 +35,7 @@ from .assembly import _temporary_destination, delivery_settings, join_inputs, re
 from .media import MediaValidationError, probe_media
 from .segmented import adelay_samples, premix_audio
 from .segmented import concat_entry as _concat_entry
+from .fontfaces import drawtext_font, load_font
 from .state import atomic_write_json
 
 DEFAULT_EDGE = {"voice": "zh-CN-YunxiNeural", "rate": "-6%", "pitch": "-8Hz"}
@@ -569,7 +570,7 @@ def render_ui_card(
     # 卡才能铺满整屏而不是缩成中间一条竖条、两侧黑边。1080x1920 时 k = 1，每个像素与以前一样
     s = _ui_scaler(width, height)
     try:
-        f = {k: ImageFont.truetype(font_file, s(v)) for k, v in {"xl": 64, "l": 52, "m": 42, "s": 34, "xs": 28}.items()}
+        f = {k: load_font(font_file, s(v)) for k, v in {"xl": 64, "l": 52, "m": 42, "s": 34, "xs": 28}.items()}
     except OSError as exc:  # 没有中文字体就别静默出方块
         raise PostLayerError(f"UI font unavailable: {font_file}: {exc}") from exc
 
@@ -718,7 +719,7 @@ def render_text_card(
     s = _ui_scaler(width, height)
     font_size, margin = s(_CARD_FONT_SIZE), s(_CARD_MARGIN)
     try:
-        font = ImageFont.truetype(font_file, font_size)
+        font = load_font(font_file, font_size)
     except OSError as exc:
         raise PostLayerError(f"后期文字字体不可用：{font_file}：{exc}") from exc
     image = Image.new("RGB", (width, height), _hex_rgb(insert.get("background"), "#000000"))
@@ -798,10 +799,8 @@ def _label_spacing(px: int) -> int:
 
 
 def _label_font(font_file: str, px: int) -> Any:
-    from PIL import ImageFont
-
     try:
-        return ImageFont.truetype(font_file, px)
+        return load_font(font_file, px)
     except OSError as exc:
         raise PostLayerError(f"后期文字字体不可用：{font_file}：{exc}") from exc
 
@@ -1533,7 +1532,7 @@ def compose_post(
     shutil.rmtree(text_dir, ignore_errors=True)
     text_dir.mkdir(parents=True, exist_ok=True)
     draw_chain: list[str] = []
-    notebook_font = _filter_path(Path(font_cfg["notebook"]))
+    notebook_font = _filter_path(drawtext_font(Path(font_cfg["notebook"])))
     for i, entry in enumerate((spec.get("post_graphics") or {}).get("notebook_text") or ()):
         if not isinstance(entry, Mapping) or not str(entry.get("text") or "").strip():
             continue

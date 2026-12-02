@@ -33,6 +33,7 @@ from typing import Any, Mapping, Sequence
 from storyvideo import subtitles
 from storyvideo.assembly import AssemblyError, _filter_path, _run, _sync_file, _temporary_destination, _text_file, _wrap_text
 from storyvideo.assembly import replace_final
+from storyvideo.fontfaces import drawtext_font
 from storyvideo.segmented import adelay_samples, concat_entry, premix_audio
 from storyvideo.state import atomic_write_json
 
@@ -179,7 +180,7 @@ def subtitle_filters(page: Mapping[str, Any], *, text_dir: Path, font: str, widt
     if not segments:
         return filters
     filters.append(f"drawbox=x=0:y={zh_y - 16}:w={width}:h={band_h}:color=black@{BAND_ALPHA:.3f}:t=fill")
-    font_expr = _filter_path(Path(font))
+    font_expr = _filter_path(drawtext_font(Path(font)))
     for seg in segments:
         lang = seg["lang"]
         size = zh_px if lang == "zh" else en_px

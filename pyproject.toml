@@ -22,12 +22,15 @@ dependencies = [
     "edge-tts>=7",
     "Pillow>=10",
     "openpyxl>=3.1",
+    # 字体集合里抽单个字面给 ffmpeg drawtext 用（storyvideo.fontfaces）：Linux 的 Noto CJK、macOS 的苹方才需要，
+    # Windows 自带的中文字体第 0 个字面就是简体，用不到，打包版也就不带它
+    "fonttools>=4.40; sys_platform != 'win32'",
 ]
 
 [project.optional-dependencies]
 desktop = ["pywebview>=5", "pyinstaller>=6"]
 asr = ["faster-whisper>=1.0"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "fonttools>=4.40"]
 
 [project.scripts]
 storystudio = "studio.desktop:main"

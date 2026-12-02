@@ -31,6 +31,7 @@ from storyvideo.prompts import (
     cast_block_text,
     shot_cast_ids,
 )
+from storyvideo.fontfaces import load_font
 from storyvideo.spec import split_cast_ref
 from storyvideo.state import atomic_write_json, read_json
 from storyvideo.subtitles import resolve_font
@@ -383,10 +384,8 @@ def _font_candidates(font: str | None, style: Mapping[str, Any] | None) -> tuple
 
 
 def _load_font(path: str, size: int):
-    from PIL import ImageFont
-
     try:
-        return ImageFont.truetype(path, size=size)
+        return load_font(path, size)
     except OSError as exc:
         raise PosterError(f"字体读不出来：{Path(path).name}（{exc}）") from exc
 
