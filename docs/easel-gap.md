@@ -18,7 +18,7 @@ status: 2026-12-02。对照对象是 [ZJU-REAL/Easel](https://github.com/ZJU-REA
 | 人工发布：排版 → 人工审核 → 导出 → 亲自提交，改过要重新审核；按平台的字数 / 标签约束 | 平台约束表（经验值、带置信度、可覆盖）+ spec 发布块 + 审核哈希，随交付包导出；没有「已发布」状态 | `storyvideo/publish.py`，DESIGN §63 |
 | 可插拔热点采集（RSS / HTTP / 脚本）与选题多维加权评分 | 新模块「选题」：自配来源（RSS / JSON 映射 / 插件采集器），点了才联网；一次文本请求出几个角度，分项分由程序按权重合成；预填到短剧 / 单条视频新建页 | `src/topics/`，DESIGN §64，[topics-spec.md](topics-spec.md) |
 | 字体集合按家族名选简体字面（Noto CJK 的第 0 个字面是日文字形） | Pillow 取对的序号；`drawtext` 用抽出来的单字面文件 | `storyvideo/fontfaces.py`，DESIGN §58 |
-| 校验文档里的命令与脚本参数有没有漂移 | 文档里每条 `storyvideo …` 命令过一遍命令行解析器 | `tests/test_cli_docs_drift.py` |
+| 校验文档里的命令与脚本参数有没有漂移 | 文档里每条 storyvideo 命令过一遍命令行解析器 | `tests/test_cli_docs_drift.py` |
 
 ## 改了做法的地方
 
