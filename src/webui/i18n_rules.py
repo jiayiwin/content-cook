@@ -466,6 +466,102 @@ EXACT: dict[str, str] = {
     "这一镜已经在走配音，成片里配音会盖过原声": "This shot is already dubbed; the dub covers the original audio in the final cut",
     "这一镜露嘴，配音可能对不上口型：介意就重拍，或把它改成画外说话方式":
         "The mouth is visible in this shot, so a dub may not match the lips: retake it if that matters, or switch it to off-screen speech",
+    # ---- 成片自动验收（storyvideo.final_checks + routers/final_checks.py）：检查项的名字、不带数字的结论 / 原因 / 改法整句；
+    #      带数字的句子在 _FINAL_CHECK_RULES
+    "能完整解码": "Decodes cleanly",
+    "规格对得上": "Matches the delivery spec",
+    "时长对得上时间线": "Duration matches the timeline",
+    "音画等长": "Picture and audio are the same length",
+    "响度": "Loudness",
+    "长静音段": "Long silences",
+    "黑场": "Black picture",
+    "纯色画面": "Single-colour picture",
+    "画面冻结": "Frozen picture",
+    "成片比镜头新": "Final cut is newer than its shots",
+    "后期合成版": "Post-production cut",
+    "装配版": "Assembled cut",
+    "未知": "unknown",
+    "没有给出原因": "no reason was given",
+    "本机 ffmpeg 检查，不花钱、不联网": "Local ffmpeg checks: no cost, no network",
+    "成片在这次验收之后重新合成过（或被换过），结果过时了——重新验收一次":
+        "The final cut was composed again (or replaced) after this check, so the result is out of date — run the check again",
+    "分镜、交付设置或检查规则在这次验收之后改过，结果过时了——重新验收一次":
+        "The storyboard, delivery settings or check rules changed after this check, so the result is out of date — run the check again",
+    "成片自动验收需要 ffmpeg / ffprobe 在 PATH 里（界面顶部有下载提示）。":
+        "The final check needs ffmpeg / ffprobe on PATH (see the download hint at the top of the window).",
+    "还没有成片——先合成装配版或后期合成版，再做自动验收":
+        "There is no final cut yet — compose the assembled or the post-production cut first, then run the final check",
+    "后期合成正在跑——等它出片之后再验收（出片后会自动验收一次）":
+        "Post compositing is running — check after it finishes (a check starts automatically once the final cut is out)",
+    "这份后期合成版和合成清单 post.json 对不上（旧版本合成的，或文件被换过）——重新合成一次后期版再验收":
+        "This post-production cut does not match its manifest post.json (composed by an older version, or the file was replaced) — "
+        "compose the post cut again, then check",
+    "这份装配版没有时间线记录（旧版本合成的，或文件被换过）——重新合成一次装配版再验收":
+        "This assembled cut has no recorded timeline (composed by an older version, or the file was replaced) — "
+        "compose the assembled cut again, then check",
+    "没有这份成片的时间线记录，这一项没跑": "There is no recorded timeline for this final cut, so this check did not run",
+    "没有这份成片的时间线记录，分不出哪些时段是插卡，这一项最多只作提醒":
+        "There is no recorded timeline for this final cut, so insert cards cannot be told apart; this check is a reminder at most",
+    "ffprobe 读不出这份成片，这一项没跑": "ffprobe cannot read this final cut, so this check did not run",
+    "ffprobe 的输出读不懂": "ffprobe's output could not be parsed",
+    "ffprobe 没有报出任何流": "ffprobe reported no streams",
+    "成片文件读不到": "The final-cut file cannot be read",
+    "成片文件有损坏，解码不完整": "The final-cut file is damaged and does not decode completely",
+    "从头到尾解码没有报错": "Decoded from start to end without errors",
+    "重新合成一次；还报错就看日志里是哪一镜的源片坏了，重出那一镜":
+        "Compose it again; if it still fails, the log shows which shot's source clip is damaged — regenerate that shot",
+    "没有画面流": "There is no video stream",
+    "没有音轨": "There is no audio track",
+    "成片规格与交付设置不一致": "The final cut does not match the delivery settings",
+    "重新合成一次；如果手工换过成片文件，换回流水线合成的那一份":
+        "Compose it again; if the final-cut file was replaced by hand, put back the one the pipeline composed",
+    "成片的编码口径与流水线的出片口径不一样": "The final cut's encoding differs from what the pipeline produces",
+    "这份成片不像是流水线合成的原件；要交付的话重新合成一次":
+        "This final cut does not look like the pipeline's own output; compose it again before delivering",
+    "读不出画面的时长，这一项没跑": "The picture's duration cannot be read, so this check did not run",
+    "重新合成一次；镜头增删、改过时长之后，旧成片不会自动更新":
+        "Compose it again; after shots are added, removed or retimed, the old final cut is not updated automatically",
+    "成片与时间线不一致": "The final cut does not match its timeline",
+    "成片时长与时间线差得比平时多": "The final cut's duration is further from the timeline than usual",
+    "没有音轨，比不了音画时长": "There is no audio track, so picture and audio cannot be compared",
+    "没有画面流，比不了音画时长": "There is no video stream, so picture and audio cannot be compared",
+    "读不出音画两路各自的时长，这一项没跑": "The picture and audio durations cannot be read, so this check did not run",
+    "重新合成一次；还这样就查是哪一镜的源片音画不等长":
+        "Compose it again; if it persists, find the shot whose source clip has picture and audio of different lengths",
+    "画面和声音不一样长": "Picture and audio are not the same length",
+    "画面和声音的时长差得比平时多": "Picture and audio lengths differ more than usual",
+    "没有音轨，量不了响度": "There is no audio track, so loudness cannot be measured",
+    "没有量到响度，这一项没跑": "Loudness was not measured, so this check did not run",
+    "检查各镜源片有没有声音、后期层的音量设置，再重新合成":
+        "Check that the source clips have sound and the post-layer volume settings, then compose again",
+    "成片几乎没有声音": "The final cut is almost silent",
+    "整条音轨量不出响度（数字静音）": "No loudness can be measured on the audio track (digital silence)",
+    "成片的声音削顶了": "The final cut's audio is clipping",
+    "成片的响度偏离了归一目标": "The final cut's loudness is off the normalisation target",
+    "没有音轨，查不了静音段": "There is no audio track, so silences cannot be checked",
+    "没有量到静音段，这一项没跑": "Silences were not measured, so this check did not run",
+    "听一下这几处：是源片本来就没声，还是合成时丢了声音；有意留白就在后期层的 silence 里声明，之后不再提醒":
+        "Listen to these spots: is the source clip silent, or was the sound lost in compositing? "
+        "If the pause is intended, declare it under silence in the post layers and it will no longer be flagged",
+    "没有画面流，查不了黑场": "There is no video stream, so black picture cannot be checked",
+    "没有量到黑场，这一项没跑": "Black picture was not measured, so this check did not run",
+    "看一下这几处的源片：是模型出了黑帧，还是那一镜没接上；重出那一镜后重新合成":
+        "Look at the source clips at these spots: did the model output black frames, or was a shot not joined? "
+        "Regenerate that shot, then compose again",
+    "没有画面流，查不了纯色画面": "There is no video stream, so single-colour picture cannot be checked",
+    "没有量到纯色画面，这一项没跑": "Single-colour picture was not measured, so this check did not run",
+    "看一下这几处：整屏纯色多半是源片解码坏了，或那一镜出了废片":
+        "Look at these spots: a flat single colour usually means the source clip decoded badly or the shot came out unusable",
+    "没有画面流，查不了画面冻结": "There is no video stream, so frozen picture cannot be checked",
+    "没有量到画面冻结，这一项没跑": "Frozen picture was not measured, so this check did not run",
+    "看一下这几处：静态镜头是正常的；跨切点还不动、或卡在一镜中间，多半是那一镜的源片画面比声音短，重出后重新合成":
+        "Look at these spots: a static shot is fine; a freeze across a cut or in the middle of a shot usually means "
+        "that shot's source picture is shorter than its sound — regenerate it, then compose again",
+    "找不到镜头视频，比不了新旧": "The shot videos cannot be found, so their age cannot be compared",
+    "成片可能不是用现在这批镜头合的": "The final cut may not have been composed from the current shots",
+    "重新合成一次，成片才会用上新的镜头": "Compose it again so the final cut picks up the new shots",
+    "成片是在所有镜头视频之后合成的": "The final cut was composed after all of its shot videos",
+    "重新合成后再验收一次": "Compose it again, then run the check once more",
 }
 
 
@@ -3015,6 +3111,100 @@ _ASR_TIMING_RULES: list[tuple[str, str]] = [
 ]
 
 
+# ---------------------------------------------------------------------------- 成片自动验收（storyvideo.final_checks + routers/final_checks.py）
+#
+# 每个检查项回给界面的是 label / message / hint（整句）和 notes（逐条）；不带数字的整句在 EXACT 表末尾，带数字的在这里。
+# 片中位置写成「分:秒.十分秒」（0:12.3），一段的写法是「0:02.0–0:04.5」；句尾的「（镜 S3）」「（镜 S3 到 S5）」由 tr 的
+# 「人话（括号）」拆分去翻，所以这里有两条只管括号里那半句的规则（镜号只收字母数字 . _ -，不会吞掉别的句子）。
+# 「不通过」的项进问题卡：整句「全集：成片自动验收没过「X」：…——…」、影响半句，改法半句是 EXACT 里的 hint。
+
+_FC_CLOCK = r"(\d+:\d\d\.\d)"
+_FC_SPAN = _FC_CLOCK + "–" + _FC_CLOCK
+_FC_NUM = r"(-?[\d.]+)"
+
+_FINAL_CHECK_RULES: list[tuple[str, str]] = [
+    # 问题卡：整句 + 影响半句
+    (r"^全集：成片自动验收没过「(.+?)」：(.+?)——(.+)$", r'Whole episode: final check "\1" failed: \2 — \3'),
+    (r"^成片自动验收没过「(.+?)」：(.+)$", r'Final check "\1" failed: \2'),
+    # 句尾括号里的镜号
+    (r"^镜 ([A-Za-z0-9._-]+)$", r"shot \1"),
+    (r"^镜 ([A-Za-z0-9._-]+) 到 ([A-Za-z0-9._-]+)$", r"shots \1 to \2"),
+    # 没跑的原因
+    (r"^ffmpeg 没跑起来（没装，或不在 PATH 里），这一项没跑$", r"ffmpeg could not run (not installed, or not on PATH), so this check did not run"),
+    (rf"^ffmpeg 解了 {_FC_NUM} 秒还没解完，已中止，这一项没跑$", r"ffmpeg had not finished decoding after \1 s and was stopped, so this check did not run"),
+    (r"^ffmpeg 没跑起来：(\w+)，这一项没跑$", r"ffmpeg could not run (\1), so this check did not run"),
+    (r"^ffmpeg 没跑起来，这一项没跑$", r"ffmpeg could not run, so this check did not run"),
+    (r"^成片文件读不到，这一项没跑$", r"The final-cut file cannot be read, so this check did not run"),
+    (r"^这个 ffmpeg 没有 (.+?) 滤镜，这一项没跑——换一个完整版的 ffmpeg 再验收$",
+     r"This ffmpeg build lacks the \1 filter(s), so this check did not run — install a full ffmpeg build and check again"),
+    # 能完整解码
+    (r"^从头到尾解码没有报错，解出 (\d+) 帧画面$", r"Decoded from start to end without errors; \1 video frames"),
+    (r"^ffmpeg 没能把成片读到底（退出码 (-?\d+)）：(.+)$", r"ffmpeg could not read the final cut to the end (exit code \1): \2"),
+    (r"^解码途中报了 (\d+) 处错误，第一处：(.+)$", r"\1 error(s) were reported while decoding; the first: \2"),
+    (r"^ffprobe 读不出这份成片：(.+)$", r"ffprobe cannot read this final cut: \1"),
+    (r"^ffprobe 没跑起来：(\w+)$", r"ffprobe could not run (\1)"),
+    (r"^容器里记着 (\d+) 帧，只解出 (\d+) 帧，少了 (\d+) 帧$", r"The container declares \1 frames but only \2 decoded; \3 are missing"),
+    # 规格对得上
+    (rf"^(\d+)×(\d+)、{_FC_NUM} 帧/秒，有音轨，与交付设置一致$", r"\1×\2 at \3 fps with an audio track, matching the delivery settings"),
+    (r"^分辨率是 (\d+)×(\d+)，交付设置要 (\d+)×(\d+)$", r"The resolution is \1×\2; the delivery settings ask for \3×\4"),
+    (rf"^帧率是 {_FC_NUM}，交付设置要 {_FC_NUM}$", r"The frame rate is \1; the delivery settings ask for \2"),
+    (r"^像素宽高比是 (\S+)，不是 1:1，播放时画面会被拉伸$", r"The pixel aspect ratio is \1, not 1:1, so the picture will look stretched"),
+    (r"^视频编码是 (.+?) / (.+?)，流水线出的是 h264 / yuv420p，有的平台和播放器不认$",
+     r"The video is \1 / \2; the pipeline produces h264 / yuv420p, and some platforms and players reject anything else"),
+    (r"^音轨是 (\d+) Hz、(\d+) 声道，流水线出的是 48000 Hz 双声道$", r"The audio is \1 Hz with \2 channel(s); the pipeline produces 48000 Hz stereo"),
+    # 时长对得上时间线
+    (rf"^画面 {_FC_NUM} 秒，时间线 {_FC_NUM} 秒，差 {_FC_NUM} 秒（容差 {_FC_NUM} 秒）$",
+     r"Picture \1 s, timeline \2 s, \3 s apart (tolerance \4 s)"),
+    (rf"^画面有 {_FC_NUM} 秒，时间线是 {_FC_NUM} 秒，少了 {_FC_NUM} 秒$", r"The picture runs \1 s but the timeline is \2 s; \3 s are missing"),
+    (rf"^画面有 {_FC_NUM} 秒，时间线是 {_FC_NUM} 秒，多了 {_FC_NUM} 秒$", r"The picture runs \1 s but the timeline is \2 s; \3 s too long"),
+    (r"^成片里的镜序和现在的分镜对不上：成片是 (.+?)，分镜是 (.+)$",
+     r"The shots in the final cut do not match the current storyboard: the final cut has \1, the storyboard has \2"),
+    # 音画等长
+    (rf"^画面 {_FC_NUM} 秒，声音 {_FC_NUM} 秒，差 {_FC_NUM} 秒$", r"Picture \1 s, audio \2 s, \3 s apart"),
+    (rf"^画面比声音短 {_FC_NUM} 秒（画面 {_FC_NUM} 秒，声音 {_FC_NUM} 秒），片尾这段只有声音没有画面$",
+     r"The picture is \1 s shorter than the audio (picture \2 s, audio \3 s): the end has sound but no picture"),
+    (rf"^声音比画面短 {_FC_NUM} 秒（画面 {_FC_NUM} 秒，声音 {_FC_NUM} 秒），片尾这段没有声音$",
+     r"The audio is \1 s shorter than the picture (picture \2 s, audio \3 s): the end has no sound"),
+    (rf"^画面从 {_FC_NUM} 秒开始、声音从 {_FC_NUM} 秒开始，起点差 {_FC_NUM} 秒，音画会错位$",
+     r"The picture starts at \1 s and the audio at \2 s, \3 s apart, so sound and picture will be out of sync"),
+    # 响度
+    (rf"^整体响度 {_FC_NUM} LUFS（目标 {_FC_NUM}），真峰值 {_FC_NUM} dBTP$", r"Integrated loudness \1 LUFS (target \2), true peak \3 dBTP"),
+    (rf"^整体响度 {_FC_NUM} LUFS（目标 {_FC_NUM}），真峰值 量不出$", r"Integrated loudness \1 LUFS (target \2); true peak could not be measured"),
+    (rf"^整体响度只有 {_FC_NUM} LUFS，目标是 {_FC_NUM}$", r"Integrated loudness is only \1 LUFS; the target is \2"),
+    (rf"^整体响度 {_FC_NUM} LUFS，比目标 {_FC_NUM} 低 {_FC_NUM}，偏小声$", r"Integrated loudness \1 LUFS, \3 LU below the \2 target: on the quiet side"),
+    (rf"^整体响度 {_FC_NUM} LUFS，比目标 {_FC_NUM} 高 {_FC_NUM}，偏大声$", r"Integrated loudness \1 LUFS, \3 LU above the \2 target: on the loud side"),
+    (rf"^真峰值 {_FC_NUM} dBTP，已经削顶$", r"True peak \1 dBTP: the audio is clipping"),
+    (rf"^真峰值 {_FC_NUM} dBTP，离削顶不到 1 dB$", r"True peak \1 dBTP: less than 1 dB from clipping"),
+    # 长静音段 / 黑场 / 纯色画面 / 画面冻结
+    (rf"^没有超过 {_FC_NUM} 秒的意外静音（声明的静音区间和插卡时段不算）$",
+     r"No unexpected silence longer than \1 s (declared silence windows and insert cards are not counted)"),
+    (rf"^有 (\d+) 段意外的静音，最长 {_FC_NUM} 秒$", r"\1 unexpected silent stretch(es), the longest \2 s"),
+    (rf"^{_FC_SPAN} 有 {_FC_NUM} 秒没有声音$", r"\1–\2: \3 s without sound"),
+    (rf"^没有超过 {_FC_NUM} 秒的黑场（插卡时段不算）$", r"No black picture longer than \1 s (insert cards are not counted)"),
+    (rf"^有 (\d+) 段黑场，最长 {_FC_NUM} 秒$", r"\1 black stretch(es), the longest \2 s"),
+    (rf"^{_FC_SPAN} 有 {_FC_NUM} 秒黑场$", r"\1–\2: \3 s of black"),
+    (rf"^没有超过 {_FC_NUM} 秒的纯色画面（黑场和插卡时段不算）$",
+     r"No single-colour picture longer than \1 s (black stretches and insert cards are not counted)"),
+    (rf"^有 (\d+) 段整屏纯色的画面，最长 {_FC_NUM} 秒$", r"\1 stretch(es) of a single flat colour, the longest \2 s"),
+    (rf"^{_FC_SPAN} 有 {_FC_NUM} 秒整屏一个颜色$", r"\1–\2: \3 s of one flat colour across the whole frame"),
+    (rf"^没有超过 {_FC_NUM} 秒的静止画面（插卡时段不算）$", r"No frozen picture longer than \1 s (insert cards are not counted)"),
+    (rf"^有 (\d+) 段画面长时间不动，最长 {_FC_NUM} 秒$", r"\1 stretch(es) where the picture does not move, the longest \2 s"),
+    (rf"^{_FC_SPAN} 画面有 {_FC_NUM} 秒完全不动，跨过了镜 (\S+) 到镜 (\S+) 的切点，下一镜的画面可能没接上$",
+     r"\1–\2: the picture is completely still for \3 s across the cut from shot \4 to shot \5 — the next shot's picture may not have been joined"),
+    (rf"^{_FC_SPAN} 画面有 {_FC_NUM} 秒完全不动$", r"\1–\2: the picture is completely still for \3 s"),
+    (rf"^{_FC_SPAN} 有 {_FC_NUM} 秒没有画面帧（时间戳断档），播放时会卡住$",
+     r"\1–\2: no video frames for \3 s (a gap in the timestamps), so playback will stall"),
+    (r"^还有 (\d+) 处没有列出$", r"\1 more not listed"),
+    # 成片比镜头新
+    (r"^这些镜的视频在成片合成之后又换过：(.+?) 等 (\d+) 镜$", r"These shots' videos changed after the final cut was composed: \1 and more (\2 shots in all)"),
+    (r"^这些镜的视频在成片合成之后又换过：(.+)$", r"These shots' videos changed after the final cut was composed: \1"),
+    # 接口
+    (r"^读不出这个项目的交付设置，没法验收：(.+)$", r"Cannot read this project's delivery settings, so the final cut cannot be checked: \1"),
+    (r"^成片种类只能是 auto / post / final，收到「(.*)」$", r'The final cut kind must be auto / post / final; got "\1"'),
+    (r"^还没有(.+?)——先合成它，再做自动验收$", r"There is no \1 yet — compose it first, then run the final check"),
+]
+
+
 PATTERNS: list[tuple[str, str]] = [
     # ---- asr-timing：台词识别的时间与建议（全部整句锚定，放最前面不会误伤别的规则）
     *_ASR_TIMING_RULES,
@@ -3026,6 +3216,8 @@ PATTERNS: list[tuple[str, str]] = [
     # ---- 发布稿（storyvideo/publish.py）：整句全部带 ^$，句头「发布稿（」「publish.platforms」很特别，同样放最前面
     *_PUBLISH_RULES,
     *_VISION_CHECK_RULES,   # 看帧自检：句头「看帧自检（模型判断）：」同样独一无二，整句全部带 ^$
+    # ---- 成片自动验收：整句全部带 ^$，放前面免得被后面只翻前缀的兜底规则先吃掉
+    *_FINAL_CHECK_RULES,
     # ---- 图片集引擎（DESIGN §40）：接口 / 出图 / 后处理 / 打包的人话 + 项目文件校验（带前缀的整句 + 单独）。
     #      整句规则全部带 ^$，排在最前面——只翻前缀的兜底（「示例没通过结构校验…：(.+)」）在下面，先命中就会把里层的中文留下
     *_SET_ROUTER_RULES,

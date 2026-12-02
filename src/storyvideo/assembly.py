@@ -46,9 +46,28 @@ class AssemblyResult:
     fps: float
     clip_paths: tuple[Path, ...]
     contact_sheet_path: Path | None = None
+    # 这次装配实际排出来的时间线（裁头、use_seconds、交叉溶解都算进去了）：成片自动验收（final_checks）按它核对时长、
+    # 找镜头切点。每项 (镜号, 起点秒, 片中时长秒)；expected_duration_seconds 是按它算的成片总长
+    timeline: tuple[tuple[str, float, float], ...] = ()
+    expected_duration_seconds: float | None = None
 
     def __fspath__(self) -> str:
         return os.fspath(self.final_path)
+
+    def manifest(self, *, size_bytes: int) -> dict[str, Any]:
+        """``manifests/assembly.json`` 的内容，形状对齐后期版的 ``post.json``（output / size_bytes / timeline）。"""
+
+        return {
+            "schema_version": 1,
+            "output": str(self.final_path),
+            "size_bytes": int(size_bytes),     # 成片的字节数：据此分辨成片是不是清单描述的那一份
+            "duration_seconds": float(self.duration_seconds),
+            "expected_duration_seconds": (round(float(self.expected_duration_seconds), 3)
+                                          if self.expected_duration_seconds is not None else None),
+            "delivery": {"width": self.width, "height": self.height, "fps": self.fps},
+            "timeline": [{"kind": "shot", "id": shot_id, "start": round(start, 3), "duration": round(duration, 3)}
+                         for shot_id, start, duration in self.timeline],
+        }
 
 
 @dataclass(frozen=True)
@@ -1630,6 +1649,12 @@ def assemble_episode(
             _sync_file(final_temporary)
             replace_final(final_temporary, destination)
 
+            # 各镜在成片里的起点：前面各段的片中时长减去交叉溶解的累加（与上面拼接时 xfade 的 offset 同一个算法）
+            timeline: list[tuple[str, float, float]] = []
+            cursor = 0.0
+            for (shot, _source, _info), clip in zip(sources, clip_results):
+                timeline.append((str(shot["id"]), cursor, clip.duration_seconds))
+                cursor += clip.duration_seconds - crossfade_seconds
             return AssemblyResult(
                 final_path=destination,
                 duration_seconds=final_info.duration_seconds,
@@ -1638,6 +1663,8 @@ def assemble_episode(
                 fps=fps,
                 clip_paths=tuple(source for _, source, _ in sources),
                 contact_sheet_path=installed_qc,
+                timeline=tuple(timeline),
+                expected_duration_seconds=expected_duration,
             )
     finally:
         final_temporary.unlink(missing_ok=True)

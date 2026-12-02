@@ -704,12 +704,16 @@ def start_post(episode_id: str) -> dict[str, Any]:
     def work() -> dict[str, Any]:
         manifest = compose_post(spec, project_root=PROJECT_ROOT)
         output = Path(str(manifest["output"]))
+        # 出片之后顺手做一次成片自动验收（本机 ffmpeg、不花钱，只多几秒；验收出错不影响这次合成的结果）
+        from .final_checks import auto_check
+
         return {
             "output": str(output),
             "duration_seconds": manifest["duration_seconds"],
             "timeline": manifest["timeline"],
             "vo_count": len(manifest.get("vo") or []),
             "ui_inserts": len(manifest.get("ui_inserts") or []),
+            "final_check": auto_check(episode_id, "post"),
         }
 
     try:

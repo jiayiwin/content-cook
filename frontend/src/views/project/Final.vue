@@ -6,6 +6,7 @@ import { t } from '../../i18n.js'
 import { get, post, ep, pollTask } from '../../api.js'
 import QcBadge from '../../components/QcBadge.vue'
 import PublishKit from '../../components/PublishKit.vue'
+import FinalChecksCard from '../../components/FinalChecksCard.vue'
 import { loadStyleCards, groupCards, cardName, styleCardById, cardAnchor } from '../../stylecards.js'
 
 const d = computed(() => store.detail)
@@ -138,6 +139,8 @@ watch(() => store.projectId, () => { loadPackages(); pTitle.value = ''; pSubtitl
           <button class="btn sm" :disabled="!!store.gen" @click="gen">{{ $t('重新合成装配版') }}</button>
           <router-link v-if="d.has_post_layers" class="btn sm" :to="`/drama/p/${d.id}/post`" style="text-decoration:none">{{ $t('重新生成后期版') }}</router-link>
         </div>
+        <!-- 成片自动验收：紧挨着「成片通过」，不通过的项标红摆在最上面；它不替人裁决 -->
+        <FinalChecksCard :detail="d" />
         <p class="hint" style="margin-top:8px" data-test="final-retake-hint">
           {{ $t('成片有问题：回「镜头」页重拍出问题的镜次（重拍后成片会自动作废），改完再重新合成。') }}
           <router-link :to="`/drama/p/${d.id}/shots`">{{ $t('去镜头页 →') }}</router-link>

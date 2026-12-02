@@ -130,6 +130,18 @@ def build_parser() -> argparse.ArgumentParser:
     post.add_argument("--destination", help="override the output mp4 path")
     _common(post)
 
+    final_check = commands.add_parser(
+        "final-check",
+        help="automatic acceptance checks on the finished film (decode, delivery spec, duration, loudness, silence, "
+             "black / solid / frozen picture); local ffmpeg only, records nothing in the review gates",
+    )
+    final_check.add_argument("episode")
+    final_check.add_argument("--which", default="auto", choices=("auto", "post", "final"),
+                             help="which film to check: the deliverable (default), the post-composed one, or the assembled one")
+    final_check.add_argument("--strict", action="store_true",
+                             help="exit with 4 when any check fails or could not run (default: exit 0 once the checks ran)")
+    _common(final_check)
+
     retry = commands.add_parser(
         "retry-failed",
         help="reset failed frame/video jobs to prepared so the next run resubmits them "
@@ -223,6 +235,26 @@ def _summary(result: dict[str, Any]) -> None:
         )
 
 
+def _final_check_reminder(args: argparse.Namespace) -> None:
+    """成片审片时把自动验收的结论摆出来（写到 stderr）。只是提醒：裁决照记，退出码不变，读不出来就什么都不说。"""
+
+    try:
+        from .final_checks import check_status, failed_checks
+
+        status = check_status(load_spec(args.episode, project_root=args.project_root))
+        entry = status["result"]
+        if entry is None:
+            print("⚠ 这条成片还没做过自动验收（storyvideo final-check）", file=sys.stderr)
+        elif status["stale"]:
+            print(f"⚠ 成片自动验收的结果过时了：{status['stale_reason']}", file=sys.stderr)
+        else:
+            for row in failed_checks(entry):
+                detail = (row.get("notes") or [row.get("message")])[0]
+                print(f"⚠ 成片自动验收没过「{row.get('label')}」：{detail}", file=sys.stderr)
+    except Exception:  # noqa: BLE001 - 提醒不能影响裁决
+        return
+
+
 def _print(result: dict[str, Any], *, as_json: bool) -> None:
     if as_json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -296,6 +328,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     reviewer=args.reviewer,
                     evidence=args.evidence,
                 )
+            if args.gate == "final" and args.decision in ("pass", "waive"):
+                _final_check_reminder(args)   # 放行成片时把自动验收的结论摆出来；只提醒，裁决已经照记
         elif args.command == "asr-qc":
             from .asr_qc import failed_shot_ids, retake_reason, run_asr_qc
 
@@ -342,6 +376,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "status": f"post composed {manifest['duration_seconds']:.1f}s → {manifest['output']}",
                 "timeline": manifest["timeline"], "vo": len(manifest["vo"]), "ui_inserts": manifest["ui_inserts"],
             }
+        elif args.command == "final-check":
+            from .final_checks import VERDICT_LABELS, format_report, run_final_checks
+
+            spec = load_spec(args.episode, project_root=args.project_root)
+            entry = run_final_checks(spec, which=args.which)
+            if not args.json:
+                print(format_report(entry))
+            result = {
+                "run_id": spec.get("id"),
+                "status": f"final-check {entry['verdict']}（{VERDICT_LABELS.get(entry['verdict'], entry['verdict'])}）",
+                "kind": entry["kind"], "file": entry["file"], "verdict": entry["verdict"], "summary": entry["summary"],
+                "checks": entry["checks"],
+            }
+            if args.strict and entry["verdict"] in ("fail", "incomplete"):
+                # 沿用现有语义：4 = 停在一道没过的闸前。自动验收本身不是闸，所以只有显式 --strict 才这样退出
+                _print(result, as_json=args.json)
+                return 4
         elif args.command == "reconcile":
             with StoryVideoRunner(
                 args.project_root, provider=build_provider()

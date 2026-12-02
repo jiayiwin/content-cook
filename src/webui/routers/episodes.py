@@ -1594,6 +1594,11 @@ def generate_storyvideo(episode_id: str, req: GenerateRequest) -> dict[str, Any]
     watch = ensure_watcher(episode_id, project_root=PROJECT_ROOT)
     result["watch_task_id"] = watch["task_id"]
     result["inflight"] = watch["inflight"]
+    if req.through in ("assemble", "final"):
+        # 装配版出来之后顺手做一次成片自动验收（本机 ffmpeg、不花钱，只多几秒）；已有一份没过时的结果就不重跑
+        from .final_checks import auto_check
+
+        result["final_check"] = auto_check(episode_id, "final")
     return result
 
 

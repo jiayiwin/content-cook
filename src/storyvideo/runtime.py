@@ -2955,6 +2955,14 @@ class StoryVideoRunner:
             min_size_bytes=10_000,
             ffprobe=self.ffprobe,
         )
+        # 这次装配排出来的时间线记成清单（对齐后期版的 post.json），成片自动验收（final_checks）据此核对时长；
+        # 写不出来不算装配失败——验收那边会把「时长对得上」记成没跑
+        describe = getattr(result, "manifest", None)
+        if callable(describe) and getattr(result, "timeline", None):
+            try:
+                atomic_write_json(self._paths(spec)["manifests"] / "assembly.json", describe(size_bytes=info.size_bytes))
+            except (OSError, TypeError, ValueError):
+                pass
         self.store.mark_succeeded(run_id, step_id, artifact_path=final_path)
         evidence = [self._paths(spec)["root"] / "x_final_qc.jpg"]
         with _exclusive_file_lock(self._paths(spec)["manifests"] / "qc.lock"):

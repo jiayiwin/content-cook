@@ -53,6 +53,7 @@ from .routers import compare as compare_router
 from .routers import config as config_router
 from .routers import episodes as episodes_router
 from .routers import export as export_router
+from .routers import final_checks as final_checks_router
 from .routers import modules as modules_router
 from .routers import music as music_router
 from .routers import podcast as podcast_router
@@ -289,6 +290,7 @@ app.include_router(podcast_router.router)   # AI 播客模块（DESIGN §50）
 app.include_router(script_router.router)   # 剧本工作台（docs/scriptlab-spec.md）
 app.include_router(local_models_router.router)   # 本地模型：扫描本机 / 应用到角色 / ComfyUI 工作流（DESIGN §45）
 app.include_router(trash_router.router)   # 回收站：跨模块列出 / 恢复 / 彻底删除归档
+app.include_router(final_checks_router.router)   # 成片自动验收：成片出来之后的一组本机检查
 
 
 APP_DIR = STATIC_DIR / "app"          # Vite 构建产物（frontend/ → npm run build）

@@ -38,6 +38,7 @@ export const KIND_LABELS = {
   'pc-review': '播客审稿',
   'sc-draft': '台词起草',
   'sc-review': '台词审稿',
+  'final-check': '成片自动验收',
 }
 
 export const kindLabel = (kind) => (KIND_LABELS[kind] ? t(KIND_LABELS[kind]) : String(kind || '—'))

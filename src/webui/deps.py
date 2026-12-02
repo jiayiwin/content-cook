@@ -659,6 +659,18 @@ def episode_detail(
     # 存在时优先展示它；没有就退回装配版 <id>_final.mp4。
     final_path, final_kind = _deliverable_path(spec)
     final_exists = final_path.is_file()
+    # 成片自动验收（storyvideo.final_checks）：结论摘要摆在成片审片处，「不通过」的项进问题卡；只读清单，不跑 ffmpeg。
+    # 结果文件坏了、交付设置读不出都不拦详情页
+    final_checks_brief = None
+    if final_exists:
+        try:
+            from storyvideo import final_checks
+
+            final_status = final_checks.check_status(spec)
+            final_checks_brief = final_checks.brief(final_status)
+            warnings = warnings + final_checks.final_check_problems(spec, final_status)
+        except Exception:  # noqa: BLE001
+            final_checks_brief = None
     asr = asr_rows(spec)
     # 入出点会截掉识别到的台词（依赖出片后的台词识别报告，所以不在静态检查里）：进问题卡，分类「剪辑」
     try:
@@ -698,6 +710,8 @@ def episode_detail(
         "final_size_bytes": final_path.stat().st_size if final_exists else None,
         "final_qc_decision": qc_decision(spec, "final", "final") if final_exists else None,
         "final_kind": final_kind if final_exists else None,
+        # 成片自动验收的摘要：{verdict, stale, summary, failed, warned, skipped}；还没验收过 = null
+        "final_checks": final_checks_brief,
         "has_post_layers": bool(vo.get("lines") or pg.get("phone_ui_inserts") or pg.get("notebook_text") or pg.get("labels")),
         "asr_summary": (
             {"pass": sum(1 for r in asr.values() if r.get("status") == "pass"),
