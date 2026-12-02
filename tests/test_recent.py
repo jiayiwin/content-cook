@@ -138,7 +138,7 @@ def test_bom_project_file_keeps_its_title(content_root):
 def test_url_per_module(content_root):
     for module, project_id in (("drama", "EP1"), ("picturebook", "PB-1"), ("sticker", "ST-1"),
                                ("portrait", "PT-1"), ("image", "IM-1"), ("clip", "CL-1"), ("music", "MU-1"),
-                               ("podcast", "PC-1"), ("script", "SC-1")):
+                               ("podcast", "PC-1"), ("script", "SC-1"), ("topics", "TP-1")):
         _write(content_root, module, project_id, {"title": project_id})
     urls = {r["module"]: r["url"] for r in _get()}
     assert urls == {
@@ -151,6 +151,7 @@ def test_url_per_module(content_root):
         "music": "/music/m/MU-1/generate",
         "podcast": "/podcast/p/PC-1/script",
         "script": "/script/p/SC-1/write",
+        "topics": "/topics/t/TP-1/card",
     }
     # 注册表里每个 ready 模块都要有地址模板（新模块落地时别忘了这一处）
     from webui.modules import MODULES

@@ -562,6 +562,49 @@ EXACT: dict[str, str] = {
     "重新合成一次，成片才会用上新的镜头": "Compose it again so the final cut picks up the new shots",
     "成片是在所有镜头视频之后合成的": "The final cut was composed after all of its shot videos",
     "重新合成后再验收一次": "Compose it again, then run the check once more",
+    # ---- 选题模块（docs/topics-spec.md）：topics/fetch.py 的抓取失败原因、topics/sources.py 的来源校验、
+    #      topics/craft.py 的出卡拦截与丢弃原因、routers/topics.py 的 400 / 409、形态名（/api/topics/options 的 label）
+    "来源地址只能是 http:// 或 https:// 开头的网址": "A source address must be a web address starting with http:// or https://",
+    "来源地址里不能带账号密码——这里不抓需要登录的数据":
+        "A source address cannot carry a username or password — nothing that needs a login is fetched here",
+    "来源地址指向本机或内网：热点来源只能是公网地址":
+        "The source address points at this computer or a private network: trend sources must be public addresses",
+    "连不上这个来源（超时或网络不通）——过一会儿再试，或检查地址":
+        "Could not reach this source (timed out or no network) — try again later, or check the address",
+    "来源把请求转到了本机或内网地址，没有跟过去":
+        "The source redirected the request to this computer or a private network address; the redirect was not followed",
+    "返回的不是合法的 RSS / Atom——确认这个地址是订阅地址而不是网页":
+        "The response is not a valid RSS / Atom feed — make sure this is a feed address and not a web page",
+    "这个订阅带 DTD 声明，为了安全不解析——换一个订阅地址":
+        "This feed carries a DTD declaration and is not parsed for safety — use another feed address",
+    "返回的不是合法的 JSON——确认这个地址是接口而不是网页":
+        "The response is not valid JSON — make sure this address is an API endpoint and not a web page",
+    "来源有返回，但一条能用的热点都没有（每条至少要有标题）——检查字段映射":
+        "The source answered, but not one usable item came out of it (every item needs at least a title) — check the field mapping",
+    "插件采集器出错了——原因记在日志里": "The plugin collector failed — the reason is in the log",
+    "插件采集器没有返回热点列表——这是插件的问题": "The plugin collector did not return a list of items — this is a problem in the plugin",
+    "还没有配置热点来源——先在「热点来源」里添加一条": 'No trend sources are configured yet — add one under "Trend sources" first',
+    "正在出选题卡，等它结束再改——不然刚出的角度和你的改动会互相盖掉":
+        "Angles are being generated right now; wait until that finishes before editing — otherwise the new angles and your edits would overwrite each other",
+    "来源要有一个名字": "A source needs a name",
+    "来源要是一个 JSON 对象（name / kind / url …）": "A source must be a JSON object (name / kind / url …)",
+    "JSON 来源要有字段映射：至少写明标题取哪个字段（mapping.title）":
+        "A JSON source needs a field mapping: at least say which field holds the title (mapping.title)",
+    "插件来源的 options 要是一个 JSON 对象": "The options of a plugin source must be a JSON object",
+    "插件来源要选一个采集器——没有可选的就是还没装提供它的插件":
+        "A plugin source needs a collector — if there is none to choose, no plugin that provides one is installed yet",
+    "picks 要是数组（[{source, id}]）": "picks must be an array ([{source, id}])",
+    "模型没有按选题卡的结构返回（缺 angles 列表）——再试一次，或换文本模型":
+        "The model did not return the topic-card structure (no angles list) — try again, or switch the text model",
+    "模型一个角度都没给——再试一次，或换文本模型": "The model returned no angles at all — try again, or switch the text model",
+    "这张选题卡既没有勾热点，也没有写想法——先补上一样，再出选题卡":
+        "This topic card has neither picked trends nor an idea — add one of them first, then generate angles",
+    "没有标题": "no title",
+    "没有要点": "no key points",
+    "分项分不全，或者不是刻度内的整数": "some dimension scores are missing or are not whole numbers on the scale",
+    "短剧": "Short drama",
+    "单条视频": "Single clip",
+    "都可以": "Either",
 }
 
 
@@ -3205,6 +3248,96 @@ _FINAL_CHECK_RULES: list[tuple[str, str]] = [
 ]
 
 
+# ---------------------------------------------------------------------------- 选题模块（docs/topics-spec.md）
+#
+# 不带变量的整句在 EXACT 末尾那一段；这里是带变量的。三张表：
+# * _TOPICS_RULES：topics/fetch.py（抓取失败原因）、topics/sources.py（来源校验）、topics/craft.py（出卡拦截 / 校验没过）、
+#   topics/scoring.py（随包打分数据坏了）、routers/topics.py（400 / 404 / 409 / cost_note）、插件登记热点采集器撞名。整句 ^…$。
+# * _TOPICS_SPEC_ERRORS：topics/spec.py 的选题卡校验。既单独出现（404、列表行的 error），也套在「改动没通过校验，没有写盘：」
+#   「示例没通过结构校验…：」「模型返回的选题卡没通过校验：」后面，所以写成不带 ^$ 的片段，下面 _composed 一遍、单独再一遍。
+# * _TOPICS_PATTERNS：上面两张按进 PATTERNS 的顺序拼好，PATTERNS 里只占一行。
+
+_TOPICS_RULES: list[tuple[str, str]] = [
+    (r"^来源返回了 HTTP (\d+)，没有给出内容$", r"The source answered HTTP \1 and gave no content"),
+    (r"^来源返回的内容超过 (\d+) MB，没有读完——换一个只给列表的地址$",
+     r"The source returned more than \1 MB and was not read to the end — use an address that returns just the list"),
+    (r"^来源连着转了 (\d+) 次以上地址，没有再跟$", r"The source redirected more than \1 times in a row; the redirects were not followed further"),
+    (r"^按字段映射没找到热点列表（items 写的是「(.+?)」）——对照这个接口现在返回的结构改映射$",
+     r'The field mapping did not lead to a list of items (items is set to "\1") — adjust the mapping to what this endpoint returns now'),
+    (r"^这条来源要用的采集器「(.+?)」没有加载——装好提供它的插件后重启$",
+     r'The collector "\1" that this source uses is not loaded — install the plugin that provides it, then restart'),
+    (r"^(\d+) 条来源全部失败：(.+)$", r"All \1 sources failed: \2"),
+    (r"^向 (\d+) 条来源各发 1 次联网请求；不调用模型，不花钱$",
+     r"Sends 1 network request to each of \1 sources; no model is called and nothing is spent"),
+    (r"^字段映射里不认识「(.+?)」这一项，只能写 (.+)$", r'The field mapping has an unknown entry "\1"; allowed entries: \2'),
+    (r"^字段映射 (\S+) 要写成点分路径（如 data\.list），只能用字母、数字、下划线、短横线和点$",
+     r"Field mapping \1 must be a dotted path (e.g. data.list) made of letters, digits, underscores, hyphens and dots"),
+    (r"^插件来源的 options 太大了，最多 (\d+) 个字符$", r"The options of a plugin source are too large; at most \1 characters"),
+    (r"^来源种类只能是 (.+?)，收到「(.*?)」$", r'The source kind must be one of \1; received "\2"'),
+    (r"^没有这条来源：(.+)$", r"No such source: \1"),
+    (r"^没有这条示例来源：(.+)$", r"No such sample source: \1"),
+    (r"^来源最多 (\d+) 条——先删掉不用的再加$", r"At most \1 sources — remove the ones you do not use before adding more"),
+    (r"^选题卡 (\S+) 已经存在，换一个 id$", r"Topic card \1 already exists; pick another id"),
+    (r"^一张选题卡最多带 (\d+) 条热点，现在勾了 (\d+) 条$", r"A topic card can carry at most \1 trends; \2 are picked"),
+    (r"^勾选的热点里有 (\d+) 条在本机缓存里找不到了（可能刚刷新过）——回热点列表重新勾$",
+     r"\1 of the picked trends are no longer in the local cache (it may have just been refreshed) — go back to the trend list and pick again"),
+    (r"^一次只能出 (\d+) 到 (\d+) 个角度$", r"Only \1 to \2 angles can be generated at a time"),
+    (r"^这张卡上已经有 (\d+) 个角度，最多 (\d+) 个——先删掉不要的，或另开一张卡$",
+     r"This card already has \1 angles and the limit is \2 — delete the ones you do not want, or start another card"),
+    (r"^模型返回的 (\d+) 个角度都没通过校验（第 1 个：(.+?)）——再试一次，或换文本模型$",
+     r"None of the \1 angles returned by the model passed validation (the first one: \2) — try again, or switch the text model"),
+    (r"^打分数据的 (\S+) 形状不对——对照 docs/topics-spec\.md 改回来；改的是设置目录下的 (\S+) 的话，删掉它就用回随包的那份$",
+     r"The scoring data has a malformed \1 — fix it against docs/topics-spec.md; if the file you edited is \2 in the settings folder, "
+     r"delete it to go back to the bundled copy"),
+    (r"(?s)^打分数据读不出来：(.+)$", r"The scoring data could not be read: \1"),
+    (r"^插件 (\S+) 想登记的热点采集器 (\S+) 已经存在（插件 (\S+)），整个插件没有加载$",
+     r"Plugin \1 tried to register trend collector \2, which already exists (plugin \3); the whole plugin was not loaded"),
+]
+
+_TOPICS_SPEC_ERRORS: list[tuple[str, str]] = [
+    (r"(\S+) 要是 (\d+) 到 (\d+) 的整数", r"\1 must be an integer from \2 to \3"),
+    (r"(\S+) 太长了，最多 (\d+) 个字", r"\1 is too long; at most \2 characters"),
+    (r"(\S+) 最多 (\d+) 条，现在有 (\d+) 条", r"\1 can have at most \2 entries; there are \3"),
+    (r"angles 里的 id「(.+?)」重复了", r'the id "\1" appears more than once in angles'),
+    (r"没有这张选题卡：(.+)", r"No such topic card: \1"),
+    (r"这张选题卡里没有这个角度：(.+)", r"This topic card has no such angle: \1"),
+]
+
+# 选题卡校验里跟别的模块同一个句式的那几条（「X 只能是 …，收到「…」」「X 要是文本」…）：别的模块对同一句式有更具体的
+# 整句规则（括号里带中文说明的那种），所以这几条不能跟上面的一起排在前面——放在 PATTERNS 的最末尾当兜底
+_TOPICS_GENERIC_SPEC_ERRORS: list[tuple[str, str]] = [
+    (r"(\S+) 只能是 (.+?)，收到「(.*?)」", r'\1 must be one of \2; received "\3"'),
+    (r"(\S+) 只能用英文、数字、下划线、点、短横线", r"\1 may only contain letters, digits, underscores, dots and hyphens"),
+    (r"id 不能为空——新建时由服务端编号", r"id cannot be empty — the server assigns one when creating"),
+    (r"项目文件要是一个 JSON 对象", r"the project file must be a JSON object"),
+    (r"项目文件的 module 是「(.+?)」，跟这个模块（(.+?)）对不上", r'the project file says module "\1", which does not match this module (\2)'),
+    (r"项目文件里的 id「(.+?)」跟文件名 (\S+) 对不上", r'the id "\1" in the project file does not match the file name \2'),
+    (r"项目文件不是合法的 JSON（(.+?) 第 (\d+) 行）", r"the project file is not valid JSON (\1, line \2)"),
+    (r"读不了项目文件 (.+?)：(.+)", r"could not read the project file \1: \2"),
+    (r"(\S+) 要是文本", r"\1 must be text"),
+    (r"(\S+) 要是数组", r"\1 must be an array"),
+    (r"(\S+) 要是对象", r"\1 must be an object"),
+    (r"(\S+) 不能为空", r"\1 cannot be empty"),
+]
+
+_TOPICS_PREFIXES = [("改动没通过校验，没有写盘", "The change failed validation and was not saved"),
+                    ("示例没通过结构校验（这是示例文件本身的问题）", "The example failed structural validation (a problem in the example file itself)"),
+                    ("模型返回的选题卡没通过校验", "The topic card returned by the model failed validation")]
+
+_TOPICS_PATTERNS: list[tuple[str, str]] = [
+    *_TOPICS_RULES,
+    *_composed(_TOPICS_PREFIXES, _TOPICS_SPEC_ERRORS),
+    *[(f"^{pat}$", rep) for pat, rep in _TOPICS_SPEC_ERRORS],
+]
+
+_TOPICS_FALLBACK_PATTERNS: list[tuple[str, str]] = [
+    *_composed(_TOPICS_PREFIXES, _TOPICS_GENERIC_SPEC_ERRORS),
+    *[(f"^{pat}$", rep) for pat, rep in _TOPICS_GENERIC_SPEC_ERRORS],
+    # 里层没有整句规则时至少把自己的前缀翻掉（里层还有中文的话 tr 会单独再翻一遍）
+    (r"(?s)^模型返回的选题卡没通过校验：(.+)$", r"The topic card returned by the model failed validation: \1"),
+]
+
+
 PATTERNS: list[tuple[str, str]] = [
     # ---- asr-timing：台词识别的时间与建议（全部整句锚定，放最前面不会误伤别的规则）
     *_ASR_TIMING_RULES,
@@ -3218,6 +3351,8 @@ PATTERNS: list[tuple[str, str]] = [
     *_VISION_CHECK_RULES,   # 看帧自检：句头「看帧自检（模型判断）：」同样独一无二，整句全部带 ^$
     # ---- 成片自动验收：整句全部带 ^$，放前面免得被后面只翻前缀的兜底规则先吃掉
     *_FINAL_CHECK_RULES,
+    # ---- 选题模块（docs/topics-spec.md）：整句全部带 ^$（见 _TOPICS_PATTERNS 上面的说明）
+    *_TOPICS_PATTERNS,
     # ---- 图片集引擎（DESIGN §40）：接口 / 出图 / 后处理 / 打包的人话 + 项目文件校验（带前缀的整句 + 单独）。
     #      整句规则全部带 ^$，排在最前面——只翻前缀的兜底（「示例没通过结构校验…：(.+)」）在下面，先命中就会把里层的中文留下
     *_SET_ROUTER_RULES,
@@ -3863,4 +3998,6 @@ PATTERNS: list[tuple[str, str]] = [
      r"Plugin \1 tried to register source \2, which already exists (plugin \3); the whole plugin was not loaded"),
     (r"^插件 (\S+) 想登记的来源 (\S+) 已经存在（(.+?)），整个插件没有加载$",
      r"Plugin \1 tried to register source \2, which already exists (\3); the whole plugin was not loaded"),
+    # ---- 选题模块里跟别的模块同句式的校验文案：兜底，必须排在所有具体规则之后（见 _TOPICS_GENERIC_SPEC_ERRORS 的说明）
+    *_TOPICS_FALLBACK_PATTERNS,
 ]

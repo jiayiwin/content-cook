@@ -72,6 +72,7 @@ from .routers import series as series_router
 from .routers import settings as settings_router
 from .routers import style_cards as style_cards_router
 from .routers import system as system_router
+from .routers import topics as topics_router
 from .routers import trash as trash_router
 from .routers import voices as voices_router
 
@@ -288,6 +289,7 @@ app.include_router(clip_router.router)   # 单条视频模块（DESIGN §43）
 app.include_router(music_router.router)   # 配乐模块（DESIGN §44）
 app.include_router(podcast_router.router)   # AI 播客模块（DESIGN §50）
 app.include_router(script_router.router)   # 剧本工作台（docs/scriptlab-spec.md）
+app.include_router(topics_router.router)   # 选题：热点来源 → 选题卡 → 预填到起草（docs/topics-spec.md）
 app.include_router(local_models_router.router)   # 本地模型：扫描本机 / 应用到角色 / ComfyUI 工作流（DESIGN §45）
 app.include_router(trash_router.router)   # 回收站：跨模块列出 / 恢复 / 彻底删除归档
 app.include_router(final_checks_router.router)   # 成片自动验收：成片出来之后的一组本机检查

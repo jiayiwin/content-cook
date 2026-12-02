@@ -41,7 +41,7 @@ ASSETS_NAME = "assets"
 # 走通用归档 / 恢复的模块：项目文件都在 content/<模块>/<id>.json、产物都在 output/<模块>/<id>/（各模块 normalize 里
 # output_root 固定这么拼，不读项目文件里的值）。短剧不在这张表里：它的项目目录叫 content/story_video、产物目录跟着
 # 项目文件里的 output_root 走，还有剧本和账本，归档 / 恢复在 episodes.py
-GENERIC_MODULES = ("clip", "music", "podcast", "script", "sticker", "portrait", "image", "picturebook")
+GENERIC_MODULES = ("clip", "music", "podcast", "script", "topics", "sticker", "portrait", "image", "picturebook")
 STORYVIDEO = "storyvideo"
 
 # 归档目录名：<id>__<UTC 时间戳>（同一秒撞名时再加 -序号）；恢复 / 彻底删除只认这个形状（不带路径分隔符，防 .. 穿越）

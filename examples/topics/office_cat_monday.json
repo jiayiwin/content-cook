@@ -1,0 +1,109 @@
+{
+  "module": "topics",
+  "title": "周一不想上班（示例）",
+  "language": "zh",
+  "idea": "「周一综合征」每周都会回来一次。想做一条 15–30 秒的竖屏短片，主角最好不是人——AI 画动物比画人稳。",
+  "note": "这是一张手写的示例卡：热点是虚构的，分数是人填的，没有调用过任何模型。",
+  "archived": false,
+  "trends": [
+    {
+      "title": "周一早高峰的地铁上，没有一个人是醒着的",
+      "url": "",
+      "source": "",
+      "source_name": "示例（虚构）",
+      "heat": 128000,
+      "heat_text": "",
+      "published_at": null,
+      "fetched_at": null
+    },
+    {
+      "title": "打工人的周一：闹钟响了五次",
+      "url": "",
+      "source": "",
+      "source_name": "示例（虚构）",
+      "heat": null,
+      "heat_text": "热",
+      "published_at": null,
+      "fetched_at": null
+    }
+  ],
+  "angles": [
+    {
+      "id": "A1",
+      "title": "一只猫替主人去上班",
+      "hook": "不拍打工人，拍他的猫：主人起不来，猫叹了口气，自己叼着工牌出门了。",
+      "points": [
+        "卧室：闹钟响，被子里伸出一只手把它按掉，猫蹲在床头看着",
+        "玄关：猫叼起工牌，回头看了一眼卧室，门缝里透进晨光",
+        "地铁：猫端坐在一排低头看手机的人中间，没人注意它",
+        "工位：猫趴在键盘上睡着了，屏幕上是一长串乱码"
+      ],
+      "format": "clip",
+      "stage": "evergreen",
+      "scores": {"timeliness": 4, "feasibility": 5, "novelty": 3, "cost": 5, "compliance": 5},
+      "reasons": {
+        "timeliness": "每周一都会回来一次，不靠哪一天的热度",
+        "feasibility": "单只动物、没有台词、四镜，都是 AI 画面拿手的",
+        "novelty": "动物替人上班不算新，胜在收尾那一下",
+        "cost": "四镜、二十秒以内，一两轮能出片",
+        "compliance": "虚构的日常，没有真人和品牌"
+      },
+      "scored_by": {"timeliness": "hand", "feasibility": "hand", "novelty": "hand", "cost": "hand", "compliance": "hand"},
+      "why": "做得出来、花得少，适合当第一条试水。",
+      "risk": "地铁那一镜人多，容易出现脸和手崩坏——人都拍成低头的背影。",
+      "source": "hand",
+      "created_at": null
+    },
+    {
+      "id": "A2",
+      "title": "周一晨会现场还原",
+      "hook": "把一场真实的周一晨会拍成纪录片：八个人围着长桌，每个人说一句场面话。",
+      "points": [
+        "会议室全景：八个人依次发言",
+        "每个人一个对口型的近景",
+        "白板上写满本周目标的特写"
+      ],
+      "format": "drama",
+      "stage": "evergreen",
+      "scores": {"timeliness": 4, "feasibility": 1, "novelty": 2, "cost": 1, "compliance": 4},
+      "reasons": {
+        "timeliness": "同样是每周都会回来的话题",
+        "feasibility": "八个人同框、每人都要对口型，白板上还要有可读的字——三样都是最难做的",
+        "novelty": "职场吐槽里最常见的拍法",
+        "cost": "十几镜、每镜都可能要重出好几轮",
+        "compliance": "虚构公司，别出现真实的品牌标识就行"
+      },
+      "scored_by": {"timeliness": "hand", "feasibility": "hand", "novelty": "hand", "cost": "hand", "compliance": "hand"},
+      "why": "话题没问题，但这个拍法 AI 画面做不出来。",
+      "risk": "多人对口型几乎一定要反复重拍。",
+      "source": "hand",
+      "created_at": null
+    },
+    {
+      "id": "A3",
+      "title": "闹钟的第五次努力",
+      "hook": "从闹钟的视角讲：它响了五次，一次比一次绝望。",
+      "points": [
+        "床头柜特写：闹钟第一次响，被一只手按掉",
+        "同一个机位重复五次，窗外的光一次比一次亮",
+        "最后一次：闹钟自己从床头柜上跳了下去"
+      ],
+      "format": "clip",
+      "stage": "evergreen",
+      "scores": {"timeliness": 2, "feasibility": 4, "novelty": 4, "cost": 4, "compliance": 5},
+      "reasons": {
+        "timeliness": "跟勾的两条热点都没接上，只剩「起不来」这个常青话题撑着",
+        "feasibility": "固定机位、没有人脸，只是五镜之间的一致性要盯",
+        "novelty": "换成物件视角的不多",
+        "cost": "五镜同机位，首帧可以复用",
+        "compliance": "没有风险点"
+      },
+      "scored_by": {"timeliness": "hand", "feasibility": "hand", "novelty": "hand", "cost": "hand", "compliance": "hand"},
+      "why": "点子有意思、成本也低，但没借到热点——换一个接得上「周一通勤」的切入点再做。",
+      "risk": "五镜的床头柜、闹钟外形要保持一致。",
+      "source": "hand",
+      "created_at": null
+    }
+  ],
+  "generations": []
+}

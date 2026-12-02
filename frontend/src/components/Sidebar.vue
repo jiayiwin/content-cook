@@ -9,6 +9,7 @@ import { archiveClip, clipRoute, progressText as clipProgressText } from '../cli
 import { archiveMusic, musicRoute, progressText as musicProgressText } from '../music.js'
 import { archivePodcast, podcastRoute, progressText as podcastProgressText } from '../podcast.js'
 import { archiveScript, scriptRoute, progressText as scriptProgressText } from '../scriptlab.js'
+import { archiveTopic, topicRoute, progressText as topicProgressText } from '../topics.js'
 import { confirm, notice, toast } from '../ui.js'
 import { t, lang, setLang, LANGS } from '../i18n.js'
 
@@ -19,8 +20,8 @@ const router = useRouter()
 // 侧栏只列「可用」的模块，一次只展开一个：跟着路由走（在 /drama 下就展开短剧），别的模块收成一行（图标 + 名字 + 数量）。
 // 列表短的时候搜索框只是噪音，侧栏也显得太重；到这个条数才出现
 const SEARCH_MIN = 8
-const MODULE_LABEL = { drama: '短剧', picturebook: '绘本', sticker: '表情与头像', portrait: '纪念写真', image: '图片工作台', clip: '单条视频', music: '配乐', podcast: 'AI 播客', script: '剧本工作台' }
-const MODULE_HOME = { drama: '/drama', picturebook: '/picturebook', sticker: '/sticker', portrait: '/portrait', image: '/image', clip: '/clip', music: '/music', podcast: '/podcast', script: '/script' }
+const MODULE_LABEL = { drama: '短剧', picturebook: '绘本', sticker: '表情与头像', portrait: '纪念写真', image: '图片工作台', clip: '单条视频', music: '配乐', podcast: 'AI 播客', script: '剧本工作台', topics: '选题' }
+const MODULE_HOME = { drama: '/drama', picturebook: '/picturebook', sticker: '/sticker', portrait: '/portrait', image: '/image', clip: '/clip', music: '/music', podcast: '/podcast', script: '/script', topics: '/topics' }
 const readyModules = computed(() => {
   const list = (store.modules || []).filter(m => m.available && MODULE_HOME[m.id])
   if (!list.some(m => m.id === 'drama')) list.unshift({ id: 'drama', name: '短剧', icon: '🎬', available: true })
@@ -43,8 +44,29 @@ function countOf(id) {
   if (id === 'music') return (store.musics || []).length
   if (id === 'podcast') return (store.podcasts || []).length
   if (id === 'script') return (store.scripts || []).length
+  if (id === 'topics') return (store.topics || []).filter(r => !r.archived).length
   if (IMAGESET_MODULES[id]) return (store.sets[id] || []).length
   return ''
+}
+
+// ---- 选题（docs/topics-spec.md §6）：列表来自 GET /api/topics（store.topics）；已归档的卡不在侧栏里列（模块首页能看到）
+const tq = ref('')
+const topicCards = computed(() => {
+  const s = tq.value.trim().toLowerCase()
+  return (store.topics || []).filter(r => !r.archived)
+    .filter(r => !s || String(r.id || '').toLowerCase().includes(s) || String(r.title || '').toLowerCase().includes(s))
+})
+const currentTopicId = computed(() => (route.path.startsWith('/topics/t/') && route.params.id) || null)
+const topicSub = (r) => `${r.id} · ${topicProgressText(r)}`
+async function removeTopic(r, event) {
+  event.preventDefault(); event.stopPropagation()
+  const ok = await confirm(t('删除「{name}」？\n\n项目文件和生成过的产物会一起收进回收站，删除后可在「回收站」里恢复。', { name: r.title || r.id }), { confirmLabel: t('删除'), danger: true })
+  if (!ok) return
+  try {
+    await archiveTopic(r.id)
+    toast(t('已删除「{name}」（可在「回收站」里恢复）', { name: r.title || r.id }))
+    if (currentTopicId.value === r.id) router.push('/topics')
+  } catch (err) { await notice(err.message) }
 }
 
 // ---- 配乐（docs/music-spec.md §5）：列表来自 GET /api/music（store.musics）
@@ -352,6 +374,23 @@ async function removeBook(b, event) {
                 <button class="del" :title="t('删除（归档）')" :aria-label="t('删除（归档）')" @click="removeScript(r, $event)">✕</button>
               </router-link>
               <router-link v-if="store.scriptsLoaded && !scripts.length" class="hint empty-link" to="/script">{{ t('还没有 · 去模块首页新建 →') }}</router-link>
+            </div>
+          </template>
+
+          <template v-else-if="m.id === 'topics'">
+            <div class="mod-actions">
+              <input v-if="(store.topics || []).length >= SEARCH_MIN" v-model="tq" :placeholder="t('搜索选题…')" data-test="topics-search" />
+            </div>
+            <div class="list" data-test="topics-list">
+              <router-link v-for="r in topicCards" :key="r.id" class="proj" :class="{ active: r.id === currentTopicId }" :to="topicRoute(r.id)">
+                <span class="cover"><span>🧭</span></span>
+                <span class="meta">
+                  <span class="name">{{ r.title || r.id }}</span>
+                  <span class="sub">{{ topicSub(r) }}</span>
+                </span>
+                <button class="del" :title="t('删除（归档）')" :aria-label="t('删除（归档）')" @click="removeTopic(r, $event)">✕</button>
+              </router-link>
+              <router-link v-if="store.topicsLoaded && !topicCards.length" class="hint empty-link" to="/topics">{{ t('还没有 · 去模块首页新建 →') }}</router-link>
             </div>
           </template>
         </div>

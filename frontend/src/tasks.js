@@ -39,6 +39,8 @@ export const KIND_LABELS = {
   'sc-draft': '台词起草',
   'sc-review': '台词审稿',
   'final-check': '成片自动验收',
+  'topics-fetch': '抓取热点',
+  'topics-draft': '出选题卡',
 }
 
 export const kindLabel = (kind) => (KIND_LABELS[kind] ? t(KIND_LABELS[kind]) : String(kind || '—'))
@@ -72,10 +74,11 @@ export const PROJECT_ROUTES = {
   music: (id) => `/music/m/${id}/generate`,
   podcast: (id) => `/podcast/p/${id}/script`,
   script: (id) => `/script/p/${id}/write`,
+  topics: (id) => `/topics/t/${id}/card`,
 }
 
 // 这些任务的 episode_id 不是项目 id（安装依赖、下载模型），别拼出一个打不开的项目地址
-const NON_PROJECT_KINDS = new Set(['install-asr', 'asr-model'])
+const NON_PROJECT_KINDS = new Set(['install-asr', 'asr-model', 'topics-fetch'])
 
 // 任务记录 → {id, url}：多模型对比的 episode_id 是「剧集:镜号」，音色克隆的是「voice:<音色 id>」
 export function taskTarget(task) {

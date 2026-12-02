@@ -49,7 +49,7 @@ def _write(root, episode_id: str) -> None:
 
 def test_registry_shape():
     ids = [m.id for m in modules.MODULES]
-    assert ids == ["drama", "image", "clip", "picturebook", "sticker", "portrait", "music", "podcast", "script"]
+    assert ids == ["drama", "image", "clip", "picturebook", "sticker", "portrait", "music", "podcast", "script", "topics"]
     assert len(set(ids)) == len(ids)
     drama = modules.get_module("drama")
     assert drama is not None and drama.status == "ready" and drama.available
@@ -81,6 +81,11 @@ def test_registry_shape():
     assert script is not None and script.status == "ready" and script.available
     assert script.route == "/script" and script.content_dir == "content/script"
     assert script.project_kinds == ("script",) and script.icon == "✍️"
+    # 选题（docs/topics-spec.md）：开拍前的一步，项目是选题卡；挑中的角度只预填到短剧 / 单条视频的新建页
+    topics = modules.get_module("topics")
+    assert topics is not None and topics.status == "ready" and topics.available
+    assert topics.route == "/topics" and topics.content_dir == "content/topics"
+    assert topics.project_kinds == ("topics",) and topics.icon == "🧭"
     for m in modules.MODULES:
         assert m.name and m.english and m.description and m.description_en
         if m.status == "planned":
@@ -93,6 +98,7 @@ def test_registry_shape():
     assert modules.module_for_pipeline("image") == "image"
     assert modules.module_for_pipeline("clip") == "clip"
     assert modules.module_for_pipeline("script") == "script"
+    assert modules.module_for_pipeline("topics") == "topics"
     assert modules.module_for_pipeline("oldmodule") is None
     assert modules.get_module("nope") is None
 
@@ -115,7 +121,7 @@ def test_api_modules_counts_drama_projects_and_marks_planned(isolated_project):
     body = client.get("/api/modules").json()
     assert body["product"] == {"name": branding.PRODUCT_NAME, "name_en": branding.PRODUCT_NAME_EN, "short": branding.PRODUCT_SHORT}
     by_id = {m["id"]: m for m in body["modules"]}
-    assert list(by_id) == ["drama", "image", "clip", "picturebook", "sticker", "portrait", "music", "podcast", "script"]
+    assert list(by_id) == ["drama", "image", "clip", "picturebook", "sticker", "portrait", "music", "podcast", "script", "topics"]
     assert by_id["drama"]["available"] is True and by_id["drama"]["project_count"] == 2
     assert by_id["drama"]["route"] == "/drama" and by_id["drama"]["icon"]
     # 绘本模块：content/picturebook 下每个 json 一个项目（这里还没有 → 0，但模块可用）
@@ -134,6 +140,9 @@ def test_api_modules_counts_drama_projects_and_marks_planned(isolated_project):
     # 剧本工作台：content/script 下每个 json 一份稿子
     assert by_id["script"]["available"] is True and by_id["script"]["project_count"] == 0
     assert by_id["script"]["route"] == "/script" and by_id["script"]["icon"] == "✍️"
+    # 选题：content/topics 下每个 json 一张选题卡
+    assert by_id["topics"]["available"] is True and by_id["topics"]["project_count"] == 0
+    assert by_id["topics"]["route"] == "/topics" and by_id["topics"]["icon"] == "🧭"
     # 占位模块（还没落地的那些）：不可用、没有路由、计数恒为 0；每个模块都要有中英说明
     for row in by_id.values():
         assert row["description"] and row["description_en"]

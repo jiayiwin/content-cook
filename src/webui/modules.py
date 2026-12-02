@@ -152,6 +152,18 @@ MODULES: list[Module] = [
         status="ready",
         project_kinds=("script",),
     ),
+    Module(
+        id="topics",
+        name="选题",
+        english="Topics",
+        description="开拍前先看热点：自己配的来源点了才抓，一次模型请求出几个切入角度并分项打分，挑中的带去起草",
+        description_en="Check what is trending before you shoot: your own sources, fetched only when you click; one model request proposes scored angles; hand the pick off to drafting",
+        icon="🧭",
+        content_dir="content/topics",
+        route="/topics",
+        status="ready",
+        project_kinds=("topics",),
+    ),
 ]
 
 _BY_ID: dict[str, Module] = {m.id: m for m in MODULES}

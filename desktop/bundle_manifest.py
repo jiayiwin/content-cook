@@ -25,6 +25,9 @@ RUNTIME_DATA = (
     "skills/ai-image/scripts/style_cards.json",
     "skills/ai-music/scripts/music_briefs.json",
     "skills/ai-podcast/scripts/humanlike_checklist.json",
+    # 选题：打分维度与权重、示例来源（只是清单，不是默认开启的来源）
+    "skills/ai-topic/scripts/scoring_dimensions.json",
+    "skills/ai-topic/scripts/sample_sources.json",
     # 本地 ComfyUI 内置工作流（每份配一个 .map.json）
     "skills/local-models/workflows/txt2img_sdxl.json",
     "skills/local-models/workflows/txt2img_sdxl.map.json",
@@ -42,6 +45,7 @@ RUNTIME_DATA = (
     "examples/music/lullaby_demo.json",
     "examples/podcast/short_video_demo.json",
     "examples/script/after_hours_message.json",
+    "examples/topics/office_cat_monday.json",
 )
 
 # 随包的许可与第三方声明（包内路径跟仓库相同）：题材卡等随包数据取自 MIT 项目，许可要求版权与许可声明跟着副本走。

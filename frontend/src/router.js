@@ -54,6 +54,12 @@ import ScriptWrite from './views/script/ScriptWrite.vue'
 import ScriptTry from './views/script/ScriptTry.vue'
 import ScriptCompare from './views/script/ScriptCompare.vue'
 import ScriptUse from './views/script/ScriptUse.vue'
+import TopicsHome from './views/topics/TopicsHome.vue'
+import TopicsNew from './views/topics/TopicsNew.vue'
+import TopicsSources from './views/topics/TopicsSources.vue'
+import Topic from './views/topics/Topic.vue'
+import TopicCard from './views/topics/TopicCard.vue'
+import TopicAdvanced from './views/topics/TopicAdvanced.vue'
 
 // 路由命名空间（DESIGN §38）：短剧是一个功能模块，它的页面都在 /drama 下；/settings、/voices 是共享服务，留在根上。
 // 旧路径（/new、/p/:id/…、/libraries）保留重定向，已有的链接和书签照常能打开。
@@ -76,6 +82,9 @@ export const podcastPage = (id, sub = 'script') => `${PODCAST}/p/${id}/${sub}`
 // 剧本工作台模块（docs/scriptlab-spec.md §9）：/script、/script/new、/script/p/:id/{write,try,compare,use}
 export const SCRIPT = '/script'
 export const scriptPage = (id, sub = 'write') => `${SCRIPT}/p/${id}/${sub}`
+// 选题模块（docs/topics-spec.md §6）：/topics、/topics/new、/topics/sources、/topics/t/:id/{card,advanced}
+export const TOPICS = '/topics'
+export const topicPage = (id, sub = 'card') => `${TOPICS}/t/${id}/${sub}`
 export const IMAGESET_MODULES = ['sticker', 'portrait', 'image']
 export const setPage = (m, id, sub = 'items') => `/${m}/s/${id}/${sub}`
 function imagesetRoutes(m) {
@@ -194,6 +203,19 @@ export const routes = [
       { path: 'try', component: ScriptTry },
       { path: 'compare', component: ScriptCompare },
       { path: 'use', component: ScriptUse },
+    ],
+  },
+  // ---- 选题模块
+  { path: TOPICS, component: TopicsHome },
+  { path: `${TOPICS}/new`, component: TopicsNew },
+  { path: `${TOPICS}/sources`, component: TopicsSources },
+  {
+    path: `${TOPICS}/t/:id`,
+    component: Topic,
+    children: [
+      { path: '', redirect: to => topicPage(to.params.id) },
+      { path: 'card', component: TopicCard },
+      { path: 'advanced', component: TopicAdvanced },
     ],
   },
   // ---- 旧路径重定向

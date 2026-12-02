@@ -170,10 +170,11 @@ def test_card_data_files_are_whitelisted():
                 "skills/ai-short-film/scripts/genre_cards.json", "skills/ai-short-film/scripts/form_cards.json",
                 "skills/ai-short-film/scripts/genre_camera_pairing.json", "skills/ai-short-film/scripts/craft_checklist.json",
                 "skills/ai-image/scripts/style_cards.json", "skills/ai-music/scripts/music_briefs.json",
-                "skills/ai-podcast/scripts/humanlike_checklist.json"):
+                "skills/ai-podcast/scripts/humanlike_checklist.json", "skills/ai-topic/scripts/scoring_dimensions.json",
+                "skills/ai-topic/scripts/sample_sources.json"):
         assert rel in MANIFEST.RUNTIME_DATA, rel
     spec = (DESKTOP / "storystudio.spec").read_text(encoding="utf-8")
-    for pkg in ("imagecraft", "music", "podcast", "clip", "script"):
+    for pkg in ("imagecraft", "music", "podcast", "clip", "script", "topics"):
         assert f'collect_submodules("{pkg}")' in spec, pkg
 
 
@@ -212,9 +213,10 @@ def test_every_module_default_example_is_whitelisted():
     from webui.routers.music import EXAMPLE_DEFAULT as MUSIC_EXAMPLE
     from webui.routers.podcast import EXAMPLE_DEFAULT as PODCAST_EXAMPLE
     from webui.routers.script import EXAMPLE_DEFAULT as SCRIPT_EXAMPLE
+    from webui.routers.topics import EXAMPLE_DEFAULT as TOPICS_EXAMPLE
 
     wanted = {("clip", DEFAULT_EXAMPLE), ("music", MUSIC_EXAMPLE), ("podcast", PODCAST_EXAMPLE),
-              ("script", SCRIPT_EXAMPLE), ("picturebook", "fox_three_socks"), ("episodes", "first_episode")}
+              ("script", SCRIPT_EXAMPLE), ("topics", TOPICS_EXAMPLE), ("picturebook", "fox_three_socks"), ("episodes", "first_episode")}
     wanted |= set(EXAMPLE_DEFAULTS.items())
     for module, name in sorted(wanted):
         rel = f"examples/{module}/{name}.json"

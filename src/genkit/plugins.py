@@ -17,11 +17,12 @@
     def register(api): ...       # 必填；只做登记——不联网、不起子进程、不读写用户数据
 
 ``register`` 里的登记先存进暂存区，全部校验通过才一次写进核心的几张表（来源表 ``adapters.REGISTRY`` /
-``settings.ADAPTERS``、能力表、异步任务前缀、翻译、失败分类）；任何一步出错整个插件不加载，核心表里一条不留。
+``settings.ADAPTERS``、能力表、异步任务前缀、翻译、失败分类、热点采集器）；任何一步出错整个插件不加载，核心表里一条不留。
 加载永远不让程序起不来：失败记成 :class:`PluginRecord`，设置页和健康检查里能看到原因。
 
 分层：本模块不依赖 webui。翻译规则与失败分类提示先存在这里，由 ``webui.i18n`` / ``webui.humanize`` 按
-:func:`generation` 取过去合并。
+:func:`generation` 取过去合并；热点采集器（「选题」模块的热点来源，docs/topics-spec.md §1）同样记在加载记录里，
+由 ``topics.fetch`` 按 :func:`trend_collectors` 取——登记只是把函数记下来，用户点了「刷新热点」才会被调用。
 """
 
 from __future__ import annotations
@@ -85,6 +86,7 @@ class PluginRecord:
     i18n_exact: dict[str, str] = field(default_factory=dict)
     i18n_patterns: list[tuple[str, str]] = field(default_factory=list)
     hints: list[tuple[str, str]] = field(default_factory=list)
+    collectors: dict[str, dict[str, Any]] = field(default_factory=dict)   # 热点采集器 id → {label, hint, fetch}
     vendor: str = ""
 
     @property
@@ -103,6 +105,7 @@ class PluginRecord:
             "path": self.path,
             "adapters": {role: list(ids) for role, ids in self.adapters.items()},
             "prefixes": list(self.prefixes),
+            "collectors": sorted(self.collectors),
         }
 
 
@@ -431,6 +434,17 @@ def failure_hints() -> list[tuple[str, str]]:
     return [hint for record in _RECORDS if record.loaded for hint in record.hints]
 
 
+def trend_collectors() -> dict[str, dict[str, Any]]:
+    """已加载插件登记的热点采集器：``id → {label, hint, fetch, plugin}``。只读快照；插件撤回后自然就没有了。"""
+
+    out: dict[str, dict[str, Any]] = {}
+    for record in _RECORDS:
+        if record.loaded:
+            for collector_id, meta in record.collectors.items():
+                out.setdefault(collector_id, {**meta, "plugin": record.name})
+    return out
+
+
 def _declares_adapter(record: PluginRecord, role: str, adapter_id: str) -> bool:
     ids = (record.declared.get("adapters") or {}).get(role) if isinstance(record.declared.get("adapters"), Mapping) else None
     return isinstance(ids, list) and adapter_id in ids
@@ -508,6 +522,7 @@ class PluginAPI:
         self._exact: dict[str, str] = {}
         self._patterns: list[tuple[str, str]] = []
         self._hints: list[tuple[str, str]] = []
+        self._collectors: dict[str, dict[str, Any]] = {}
 
     @property
     def home_dir(self) -> Path:
@@ -630,6 +645,32 @@ class PluginAPI:
                 raise PluginError(f"failure hint does not compile: {needle[:80]!r}: {exc}") from exc
             self._hints.append((kind, needle))
 
+    # ---- 热点采集器（「选题」模块）
+    def add_trend_collector(self, collector_id: str, fetch: Callable[..., Any], *, label: str, hint: str = "") -> None:
+        """登记一个热点采集器：``fetch(options)`` 返回热点条目的列表，每条是
+        ``{"title": 必填, "url": 可选, "heat": 可选, "time": 可选, "summary": 可选}``。
+
+        ``options`` 是用户在这条来源上填的自由配置（一个 JSON 对象，可能是空的）。只在用户点了「刷新热点」之后、
+        在后台任务里被调用；返回的条目跟内置来源一样要过核心的清洗（条数、长度、链接只留 http/https），
+        抛异常就记成这条来源抓取失败。"""
+
+        if not isinstance(collector_id, str) or not _ADAPTER_ID.match(collector_id):
+            raise PluginError(f"trend collector id {collector_id!r} must match {_ADAPTER_ID.pattern}")
+        if not callable(fetch):
+            raise PluginError(f"trend collector {collector_id!r}: fetch is not callable")
+        if not isinstance(label, str) or not label.strip():
+            raise PluginError(f"trend collector {collector_id!r}: label must be a non-empty string")
+        if collector_id in self._collectors:
+            raise PluginError(f"trend collector {collector_id!r} registered twice")
+        self._check_collector_free(collector_id)
+        self._collectors[collector_id] = {"label": label.strip(), "hint": str(hint or ""), "fetch": fetch}
+
+    def _check_collector_free(self, collector_id: str) -> None:
+        owner = trend_collectors().get(collector_id)
+        if owner is not None:
+            raise PluginError(f"插件 {self.name} 想登记的热点采集器 {collector_id} 已经存在（插件 {owner['plugin']}），整个插件没有加载",
+                              sentence=True)
+
     # ---- 提交（加载器调）
     def _commit(self, record: PluginRecord) -> None:
         """先按此刻的核心表把暂存的每一项再核一遍，全部通过才写入；写入这一步不会半途而废。"""
@@ -647,6 +688,8 @@ class PluginAPI:
         for prefix, _ in self._prefixes:
             if any(o.startswith(prefix) or prefix.startswith(o) for o in adapters_mod.ASYNC_PREFIXES):
                 raise PluginError(f"task prefix {prefix!r} clashes with an existing prefix")
+        for collector_id in self._collectors:
+            self._check_collector_free(collector_id)
         for role, adapter_id, builder, meta, local in self._adapters:
             adapters_mod.REGISTRY.setdefault(role, {})[adapter_id] = builder
             settings_mod.ADAPTERS.setdefault(role, {})[adapter_id] = meta
@@ -662,12 +705,13 @@ class PluginAPI:
         record.i18n_exact = dict(self._exact)
         record.i18n_patterns = list(self._patterns)
         record.hints = list(self._hints)
+        record.collectors = dict(self._collectors)
         _GENERATION += 1
 
 
 __all__ = [
     "API_VERSION", "ENV_PATH", "ENV_SWITCH", "FIELDS", "FAILURE_KINDS", "PluginAPI", "PluginError", "PluginRecord",
     "default_dir", "display_dir", "portable_text", "disabled", "plugin_dirs", "discover", "ensure_loaded", "load_from",
-    "unload_all", "reset", "records", "generation", "i18n_exact", "i18n_patterns", "failure_hints", "owner_of_adapter",
-    "owner_of_prefix", "failure_reason", "unavailable_reason", "prefix_unavailable_reason", "DISABLED_NOTE",
+    "unload_all", "reset", "records", "generation", "i18n_exact", "i18n_patterns", "failure_hints", "trend_collectors",
+    "owner_of_adapter", "owner_of_prefix", "failure_reason", "unavailable_reason", "prefix_unavailable_reason", "DISABLED_NOTE",
 ]

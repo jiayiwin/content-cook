@@ -46,6 +46,12 @@ export const store = reactive({
   scriptId: null,
   script: null,        // 项目文件本身（detail.spec + id）：brief / speakers / blocks / versions / current / used_in
   scriptDetail: null,  // 后端 detail 外壳：current_version / estimate / warnings / problems / versions 摘要 / review / busy…
+  // 选题模块（docs/topics-spec.md）：选题卡列表 + 当前打开的卡；加载函数在 topics.js
+  topics: [],
+  topicsLoaded: false,
+  topicId: null,
+  topic: null,         // 项目文件本身（detail.spec + id）：idea / trends / angles / generations
+  topicDetail: null,   // 后端 detail 外壳：angles 行（带程序合成的 total / verdict）、best、busy、cost_note…
   // 单条视频模块（docs/clip-spec.md）：列表 + 当前打开的片子；加载函数在 clip.js
   clips: [],
   clipsLoaded: false,

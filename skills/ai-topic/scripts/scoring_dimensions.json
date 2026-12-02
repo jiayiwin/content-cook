@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "note": "选题打分的维度、权重与分档（docs/topics-spec.md §3）。这是本项目自定的经验权重，不是测量结果：没有拿任何播放数据校准过，只是把「一个人用 AI 做短视频 / 短剧」时反复踩到的坑排了个先后。可读可改：想改就把这份文件复制成设置目录（默认 ~/.storystudio）下的 topic_scoring.json 再改——有那份就用那份，升级不会被覆盖，删掉就用回这一份。改了权重，已有选题卡的总分会跟着重算（总分不落盘）。",
+  "basis": "按一个人用 AI 出图 / 出视频做短内容的实际约束自拟：花钱的是生成请求，最容易翻车的是口型、多人同框和画面里的字，最常见的白花钱是拿过期的梗开拍。",
+  "confidence": "low",
+  "scale": {"min": 1, "max": 5},
+  "dimensions": [
+    {
+      "id": "timeliness",
+      "name": "热度与时效",
+      "english": "Heat and timing",
+      "weight": 25,
+      "judged_by": "model",
+      "question": "这个话题现在还有人在看吗？等片子做出来（按几天算）它还在不在？",
+      "question_en": "Are people still watching this now, and will it still be around a few days from now when the video is done?",
+      "anchors": {
+        "1": "已经退潮，或者只热一两天、做出来就过了",
+        "3": "有人在聊但说不上热，或者拿不准",
+        "5": "正在升温，或者是每年 / 每月都会回来的常青话题"
+      },
+      "anchors_en": {
+        "1": "Already fading, or a one-day spike that will be gone before the video is done",
+        "3": "Some chatter but not clearly hot, or hard to tell",
+        "5": "Still rising, or an evergreen topic that comes back every month or year"
+      }
+    },
+    {
+      "id": "feasibility",
+      "name": "可制作性",
+      "english": "Feasibility with AI visuals",
+      "weight": 25,
+      "judged_by": "model",
+      "question": "用 AI 画面做得出来吗？要多少镜，有没有难做的口型、多人同框、画面里的可读文字、真人或品牌形象？",
+      "question_en": "Can it be made with AI visuals? How many shots, and does it need lip sync, several people in frame, readable on-screen text, or a real person or brand?",
+      "anchors": {
+        "1": "离不开真人实拍、长段对口型、多人群戏或大量可读文字",
+        "3": "做得出来，但有一两处要反复重出（两人对话、手部特写、招牌文字）",
+        "5": "单人或无人、少台词、十镜以内，靠画面和旁白就能讲完"
+      },
+      "anchors_en": {
+        "1": "Needs live action, long lip-synced dialogue, crowd scenes or lots of readable text",
+        "3": "Doable, but one or two things will need several retakes (two-person dialogue, hand close-ups, signs)",
+        "5": "One character or none, little dialogue, under ten shots, carried by visuals and narration"
+      }
+    },
+    {
+      "id": "novelty",
+      "name": "新意",
+      "english": "Freshness",
+      "weight": 20,
+      "judged_by": "model",
+      "question": "这个切入角度是不是已经被做烂了？换个人物、换个场合、反着讲，有没有不一样的地方？",
+      "question_en": "Has this angle been done to death? Is there something different about it: another character, another setting, the opposite take?",
+      "anchors": {
+        "1": "就是原梗照搬，满屏都是一样的",
+        "3": "常见角度，加了一点自己的东西",
+        "5": "同一个话题里少见的切入点，一句话就能说出哪里不一样"
+      },
+      "anchors_en": {
+        "1": "A straight copy of the meme; feeds are already full of it",
+        "3": "A common angle with a small twist of your own",
+        "5": "A rarely seen way in; you can say what is different in one sentence"
+      }
+    },
+    {
+      "id": "cost",
+      "name": "制作成本",
+      "english": "Production cost",
+      "weight": 15,
+      "judged_by": "model",
+      "question": "要花多少生成请求和返工？分越高越省（镜头少、时长短、不用重拍的概率高）。",
+      "question_en": "How many generation requests and retakes will it take? Higher is cheaper (few shots, short runtime, low retake risk).",
+      "anchors": {
+        "1": "一分钟以上、二十镜以上，或者注定要反复重拍",
+        "3": "三十秒到一分钟、十来镜",
+        "5": "十五秒以内、五镜以内，一两轮就能出片"
+      },
+      "anchors_en": {
+        "1": "Over a minute, over twenty shots, or bound to need many retakes",
+        "3": "Thirty seconds to a minute, around ten shots",
+        "5": "Under fifteen seconds and five shots; done in one or two rounds"
+      }
+    },
+    {
+      "id": "compliance",
+      "name": "合规风险",
+      "english": "Compliance risk",
+      "weight": 15,
+      "judged_by": "model",
+      "question": "会不会碰到平台红线或惹上麻烦？分越高越安全（不涉及真人肖像、未成年人、医疗金融建议、灾难事故、品牌商标、他人版权内容）。",
+      "question_en": "Could it hit platform rules or cause trouble? Higher is safer (no real people's likeness, minors, medical or financial advice, disasters, trademarks, or other people's copyrighted material).",
+      "anchors": {
+        "1": "拿真实的人或正在发生的灾难、案件做内容，或者冒充官方、专业建议",
+        "3": "擦到品牌、名人梗或敏感行业，换个说法能避开",
+        "5": "虚构人物、日常题材，看不出风险"
+      },
+      "anchors_en": {
+        "1": "Built on a real person, an ongoing disaster or case, or posing as official or professional advice",
+        "3": "Brushes against a brand, a celebrity meme or a sensitive industry; avoidable with rewording",
+        "5": "Fictional characters and everyday subjects; no visible risk"
+      }
+    }
+  ],
+  "verdicts": [
+    {"id": "go", "name": "建议做", "english": "Worth making", "min_total": 70},
+    {"id": "rework", "name": "换角度", "english": "Try another angle", "min_total": 50},
+    {"id": "skip", "name": "不建议", "english": "Not recommended", "min_total": 0}
+  ],
+  "gates": [
+    {
+      "dimension": "compliance",
+      "at_or_below": 1,
+      "verdict": "skip",
+      "reason": "合规风险打到最低分：总分再高也不建议做",
+      "reason_en": "Compliance risk is at the lowest score: not recommended however high the total"
+    },
+    {
+      "dimension": "feasibility",
+      "at_or_below": 1,
+      "verdict": "rework",
+      "reason": "可制作性打到最低分：AI 画面做不出来，先换一个做得出来的角度",
+      "reason_en": "Feasibility is at the lowest score: AI visuals cannot deliver it, so find an angle that can be made first"
+    }
+  ],
+  "stages": [
+    {"id": "rising", "name": "上升期", "english": "Rising", "note": "刚起来，跟得上"},
+    {"id": "peak", "name": "高峰期", "english": "At its peak", "note": "到处都是，现在做已经偏晚，要靠角度取胜"},
+    {"id": "fading", "name": "退潮期", "english": "Fading", "note": "热度在掉，做出来多半过了"},
+    {"id": "evergreen", "name": "常青", "english": "Evergreen", "note": "不靠一时的热度，什么时候做都行"},
+    {"id": "unknown", "name": "看不出", "english": "Unclear", "note": "模型拿不准"}
+  ]
+}

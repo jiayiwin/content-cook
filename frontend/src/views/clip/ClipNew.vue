@@ -1,16 +1,27 @@
 <script setup>
 // 新建片子（docs/clip-spec.md §6）：标题、风格卡（或自写风格锚）、画幅、时长、视频模型、提示词语言。
 // 建出来是一份只有【全片设定】的空项目，节拍去「写法」页写（新建不花钱）。
-import { computed, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { post } from '../../api.js'
 import { store, withBusy } from '../../store.js'
 import { notice, toast } from '../../ui.js'
 import { t } from '../../i18n.js'
 import { CLIP_API, ASPECT_RATIOS, DURATIONS, PROMPT_LANGUAGES, DIALECTS, blankClip, loadClips, clipRoute } from '../../clip.js'
+import { loadHandoff, topicRoute } from '../../topics.js'
 import StyleCardPicker from '../../components/StyleCardPicker.vue'
 
 const router = useRouter()
+const route = useRoute()
+// 从选题卡带过来的预填（docs/topics-spec.md §7）：地址里的 ?topic=&angle= → 片名；切入角度和要点摆在旁边当参考
+// （这一页没有「一句话」输入框，节拍要去「写法」页按秒写）。只预填，不建项目、不花钱
+const fromTopic = ref(null)       // { topic_id, angle_id, title, hook, points }
+onMounted(async () => {
+  const h = await loadHandoff(route?.query)
+  if (!h) return
+  if (!form.title.trim()) form.title = h.title || ''
+  fromTopic.value = { topic_id: h.topic_id, angle_id: h.angle_id, title: h.title, hook: h.hook || '', points: h.points || [] }
+})
 const form = reactive({
   title: '', style: 'custom', style_anchor: '', aspect_ratio: '16:9', duration: 15,
   model: '@video', prompt_language: 'zh', dialect: 'auto', look: '', palette: '',
@@ -47,6 +58,14 @@ async function create() {
     <div class="card">
       <h3>{{ $t('新建单条视频') }}</h3>
       <p class="hint" style="margin-bottom:10px">{{ $t('先定死全片统一的那几件事（风格、色板、画幅、时长），节拍在「写法」页按秒写。新建不花钱。') }}</p>
+      <div v-if="fromTopic" class="note info" style="margin-bottom:10px" data-test="from-topic">
+        <div>{{ $t('已从选题卡 {id} 的角度「{title}」预填了片名。下面是这个角度的切入点和要点，写节拍时照着看——它们不会自动写进项目。', { id: fromTopic.topic_id, title: fromTopic.title }) }}
+          <router-link :to="topicRoute(fromTopic.topic_id)">{{ $t('回选题卡 →') }}</router-link></div>
+        <div v-if="fromTopic.hook" class="small" style="margin-top:4px" data-test="from-topic-hook">{{ fromTopic.hook }}</div>
+        <ul v-if="fromTopic.points.length" class="small" style="margin:4px 0 0 18px" data-test="from-topic-points">
+          <li v-for="(p, i) in fromTopic.points" :key="i">{{ p }}</li>
+        </ul>
+      </div>
       <div class="field"><label>{{ $t('片名') }}</label><input v-model="form.title" data-test="clip-title" :placeholder="$t('如「城市清晨短片」')" /></div>
       <div class="field">
         <label>{{ $t('风格') }}</label>

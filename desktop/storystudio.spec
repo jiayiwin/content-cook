@@ -52,7 +52,7 @@ def _ships(name):
 
 
 hiddenimports = (
-    collect_submodules("webui") + collect_submodules("storyvideo") + collect_submodules("genkit") + collect_submodules("picturebook") + collect_submodules("imageset") + collect_submodules("imagecraft") + collect_submodules("clip") + collect_submodules("music") + collect_submodules("podcast") + collect_submodules("script")
+    collect_submodules("webui") + collect_submodules("storyvideo") + collect_submodules("genkit") + collect_submodules("picturebook") + collect_submodules("imageset") + collect_submodules("imagecraft") + collect_submodules("clip") + collect_submodules("music") + collect_submodules("podcast") + collect_submodules("script") + collect_submodules("topics")
     + collect_submodules("openpyxl")
     + collect_submodules("uvicorn") + collect_submodules("fastapi") + ["webview", "edge_tts", "openai", "openrouter", "volcenginesdkarkruntime"]
 )

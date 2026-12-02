@@ -9,6 +9,7 @@ import { clipRoute, loadClips } from './clip.js'
 import { loadMusics, musicRoute } from './music.js'
 import { loadPodcasts, podcastRoute } from './podcast.js'
 import { loadScripts, scriptRoute } from './scriptlab.js'
+import { loadTopics, topicRoute } from './topics.js'
 
 export const TRASH_API = '/api/deleted'
 
@@ -24,6 +25,7 @@ export const TRASH_MODULES = {
   music: { ui: 'music', label: '配乐', icon: '🎵', reload: () => loadMusics(), route: (id) => musicRoute(id) },
   podcast: { ui: 'podcast', label: 'AI 播客', icon: '🎙', reload: () => loadPodcasts(), route: (id) => podcastRoute(id) },
   script: { ui: 'script', label: '剧本工作台', icon: '✍️', reload: () => loadScripts(), route: (id) => scriptRoute(id) },
+  topics: { ui: 'topics', label: '选题', icon: '🧭', reload: () => loadTopics(), route: (id) => topicRoute(id) },
 }
 // 模块分组的显示顺序：跟侧栏一致，不认识的模块（旧版本留下的归档）排最后
 export const TRASH_ORDER = Object.keys(TRASH_MODULES)

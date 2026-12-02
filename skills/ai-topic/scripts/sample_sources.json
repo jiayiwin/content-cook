@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "note": "热点来源的示例（docs/topics-spec.md §1）。这里的每一条都不是默认开启的来源：只在「选题 → 热点来源」页里列出来，由用户自己点「添加」才进本机的来源表，添加之后也要用户点「刷新」才会联网。",
+  "disclaimer": "第三方接口，可用性没有保障，本项目未验证",
+  "disclaimer_en": "Third-party endpoint with no availability guarantee; not verified by this project",
+  "samples": [
+    {
+      "id": "sspai_rss",
+      "name": "少数派（RSS）",
+      "english": "sspai (RSS)",
+      "kind": "rss",
+      "url": "https://sspai.com/feed",
+      "note": "站点自己公开的 RSS 订阅：数码与效率类文章，没有热度数字。",
+      "note_en": "The site's own public RSS feed: tech and productivity articles, no heat figure."
+    },
+    {
+      "id": "ithome_rss",
+      "name": "IT之家（RSS）",
+      "english": "ITHome (RSS)",
+      "kind": "rss",
+      "url": "https://www.ithome.com/rss/",
+      "note": "站点自己公开的 RSS 订阅：科技快讯，更新很勤，没有热度数字。",
+      "note_en": "The site's own public RSS feed: frequent tech news, no heat figure."
+    },
+    {
+      "id": "solidot_rss",
+      "name": "Solidot（RSS）",
+      "english": "Solidot (RSS)",
+      "kind": "rss",
+      "url": "https://www.solidot.org/index.rss",
+      "note": "站点自己公开的 RSS 订阅：科技与科学资讯，没有热度数字。",
+      "note_en": "The site's own public RSS feed: tech and science news, no heat figure."
+    },
+    {
+      "id": "hackernews_rss",
+      "name": "Hacker News 首页（RSS，英文）",
+      "english": "Hacker News front page (RSS)",
+      "kind": "rss",
+      "url": "https://news.ycombinator.com/rss",
+      "note": "站点自己公开的 RSS 订阅：英文科技圈首页，没有热度数字。",
+      "note_en": "The site's own public RSS feed: the English-language tech front page, no heat figure."
+    },
+    {
+      "id": "toutiao_hot_json",
+      "name": "今日头条热榜（JSON）",
+      "english": "Toutiao hot board (JSON)",
+      "kind": "json",
+      "url": "https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc",
+      "mapping": {"items": "data", "title": "Title", "url": "Url", "heat": "HotValue"},
+      "note": "平台网页自己在用的接口，没有公开文档：字段和地址随时可能变，也可能被限流。热度是平台给的数，口径不明。",
+      "note_en": "An undocumented endpoint used by the platform's own web page: fields and address may change or be rate-limited at any time. The heat figure is the platform's own number with no stated definition."
+    },
+    {
+      "id": "bilibili_popular_json",
+      "name": "哔哩哔哩综合热门（JSON）",
+      "english": "Bilibili popular videos (JSON)",
+      "kind": "json",
+      "url": "https://api.bilibili.com/x/web-interface/popular?ps=30&pn=1",
+      "mapping": {"items": "data.list", "title": "title", "url": "short_link_v2", "heat": "stat.view", "time": "pubdate", "summary": "desc"},
+      "note": "平台网页自己在用的接口，没有公开文档：字段和地址随时可能变，也可能被限流。热度取的是播放数。",
+      "note_en": "An undocumented endpoint used by the platform's own web page: fields and address may change or be rate-limited at any time. Heat is the view count."
+    }
+  ]
+}

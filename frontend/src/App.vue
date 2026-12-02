@@ -9,6 +9,7 @@ import { loadClips } from './clip.js'
 import { loadMusics } from './music.js'
 import { loadPodcasts } from './podcast.js'
 import { loadScripts } from './scriptlab.js'
+import { loadTopics } from './topics.js'
 import { toasts } from './ui.js'
 import { t } from './i18n.js'
 
@@ -30,6 +31,8 @@ onMounted(async () => {
     if (moduleById('podcast')?.available) loadPodcasts()
     // 剧本工作台（docs/scriptlab-spec.md §9）：同上
     if (moduleById('script')?.available) loadScripts()
+    // 选题（docs/topics-spec.md §6）：同上——只读本机的选题卡列表，不联网
+    if (moduleById('topics')?.available) loadTopics()
   }).catch(() => {})
   await loadEpisodes().catch(() => {})
 })

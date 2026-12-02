@@ -38,6 +38,7 @@ PROJECT_ROUTES: dict[str, str] = {
     "music": "/music/m/{id}/generate",
     "podcast": "/podcast/p/{id}/script",
     "script": "/script/p/{id}/write",
+    "topics": "/topics/t/{id}/card",
 }
 
 # 标题字段按这个顺序取第一个非空的（短剧 / 绘本是 title_zh + title_en，其余模块是 title）

@@ -64,7 +64,7 @@ watch(() => route.query.module, (v) => { filter.value = trashModuleKey(v) })
 
 // 停在回收站页上时从侧栏删了一个项目：各模块的删除都会重拉自己的列表，哪个列表条数一变就重拉回收站，
 // 不然刚删的那条要刷新页面才出现。恢复时自己会重拉（busy 期间跳过，免得重复请求）
-const listSignature = computed(() => [store.episodes, store.books, store.clips, store.musics, store.podcasts, store.scripts,
+const listSignature = computed(() => [store.episodes, store.books, store.clips, store.musics, store.podcasts, store.scripts, store.topics,
   store.sets?.sticker, store.sets?.portrait, store.sets?.image].map(x => (x || []).length).join(','))
 watch(listSignature, () => { if (!busy.value) load().catch(() => {}) })
 

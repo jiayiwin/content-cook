@@ -1,15 +1,21 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { get, post, put, pollJob } from '../api.js'
 import { store, roleOk, loadEpisodes, withBusy } from '../store.js'
 import { notice, prompt, confirm, toast } from '../ui.js'
 import { t } from '../i18n.js'
+import { loadHandoff, topicRoute } from '../topics.js'
 import Examples from '../components/Examples.vue'
 import ScreenplayEditor from '../components/ScreenplayEditor.vue'
 import LocalTip from '../components/LocalTip.vue'
 
 const router = useRouter()
+const route = useRoute()
+// 从选题卡带过来的预填（docs/topics-spec.md §7）：地址里的 ?topic=&angle= → 项目名与大致方向。
+// 只预填、不自动起草；起草的逻辑一行没动，带过来的只是输入框里的字
+const fromTopic = ref(null)       // { topic_id, angle_id, title }
+const hasTopics = computed(() => (store.modules || []).some(m => m.id === 'topics' && m.available))
 const profiles = ref([])
 const profileDetails = ref({}) // /api/camera-options 的 profile_details：{ name: { english, refs, basis, confidence } }（DESIGN §48）
 const genres = ref([])        // /api/scripts/genres：[{ id, name, aliases, core, confidence, basis, source_file, pairing: { recommended, avoid, why } }]
@@ -71,7 +77,17 @@ const selectedSeries = computed(() => seriesList.value.find((s) => s.id === seri
 // 带内联标签的说明，v-html 渲染（纯常量）
 const DRAFT_INTRO_HTML = '用「模型设置」里的<b>剧本文本模型</b>起草整集：角色、逐镜画面、台词、运镜。会真花钱，但和图片/视频不是一个量级。起草结果先在这页预览，确认后才写成项目。'
 
+async function applyHandoff() {
+  const h = await loadHandoff(route?.query)
+  if (!h) return
+  // 人已经开始填了就不盖：只往空着的框里放
+  if (!form.title.trim()) form.title = h.title || ''
+  if (!form.direction.trim()) form.direction = h.direction || ''
+  fromTopic.value = { topic_id: h.topic_id, angle_id: h.angle_id, title: h.title }
+}
+
 onMounted(async () => {
+  await applyHandoff()
   try { form.episode_id = (await get('/api/episodes/next-id?prefix=EP')).id } catch { /* 用户自己填 */ }
   // 默认竖屏短剧（市面上跑得最多的产线）；列表里没有它时退回首项
   try { const c = await get('/api/camera-options'); profiles.value = c.profiles; profileDetails.value = c.profile_details || {}; form.camera_profile = c.profiles.includes('short_drama_vertical') ? 'short_drama_vertical' : (c.profiles[0] || '') } catch {}
@@ -220,6 +236,13 @@ async function discard() {
         <h3>{{ $t('用 AI 起草一集') }}</h3>
         <p class="hint" style="margin-bottom:10px" v-html="$t(DRAFT_INTRO_HTML)"></p>
         <div v-if="!roleOk('text')" class="note" style="margin-bottom:10px">{{ $t('还没配置剧本文本模型——') }}<router-link to="/settings">{{ $t('去「模型设置」填好') }}</router-link><LocalTip role="text" /></div>
+        <div v-if="fromTopic" class="note info" style="margin-bottom:10px" data-test="from-topic">
+          {{ $t('已从选题卡 {id} 的角度「{title}」预填了项目名和大致方向。不会自动开始起草——看过、改过再点下面的按钮。', { id: fromTopic.topic_id, title: fromTopic.title }) }}
+          <router-link :to="topicRoute(fromTopic.topic_id)">{{ $t('回选题卡 →') }}</router-link>
+        </div>
+        <div v-else-if="hasTopics" class="hint small" style="margin-bottom:10px" data-test="topics-hint">
+          {{ $t('还没定选题？做给平台看的片子，先看一眼现在的热点再开拍：') }}<router-link to="/topics">{{ $t('去「选题」→') }}</router-link>
+        </div>
         <div class="field"><label>{{ $t('项目名（可选，不填就用 AI 起的剧名）') }}</label><input v-model="form.title" :placeholder="$t('如「加班夜的许愿」')" /></div>
         <div class="field"><label>{{ $t('大致方向') }}</label><textarea v-model="form.direction" :placeholder="$t('故事方向、人物、冲突、想要的调性……越具体越好')"></textarea></div>
         <div class="grid2">

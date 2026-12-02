@@ -253,7 +253,7 @@ describe('删除文案', () => {
       for (const c of confirms) expect(c, file).toContain('删除后可在「回收站」里恢复')
     }
     const sidebarConfirms = [...sources['../src/components/Sidebar.vue'].matchAll(/confirm\(t\('(删除「[^']*)'/g)]
-    expect(sidebarConfirms.length).toBe(7)   // 配乐 / 播客 / 剧本 / 单条视频 / 图片集 / 短剧 / 绘本
+    expect(sidebarConfirms.length).toBe(8)   // 配乐 / 播客 / 剧本 / 选题 / 单条视频 / 图片集 / 短剧 / 绘本
   })
 
   it('这几页 t(\'…\') 里的中文都有英文', () => {
