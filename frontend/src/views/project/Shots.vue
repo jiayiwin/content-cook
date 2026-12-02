@@ -5,6 +5,7 @@ import { store, refreshProject, withBusy, runGenerate, retake, review, cameraOpt
 import { get, post, put, del, ep, pollTask } from '../../api.js'
 import { confirm, notice, custom, toast, T } from '../../ui.js'
 import { t } from '../../i18n.js'
+import { dubbingBlock, withGraphics } from '../../postlayers.js'
 import QcBadge from '../../components/QcBadge.vue'
 import OverlayMask from '../../components/OverlayMask.vue'
 // 看帧自检：列表顶上是整批入口，每镜的角标读详情里的 shots[].vision，镜头页的审片区里是这一镜的逐条结果
@@ -303,6 +304,46 @@ async function passAll(gate) {
 }
 function failuresOf(id) { return (store.summary?.failures || []).filter(f => f.shot_id === id) }
 function asrClass(a) { return a.status === 'pass' || a.status === 'no_lines' ? 'ok' : a.status === 'review' ? 'warn' : 'bad' }
+
+// ---- 台词识别的时间与建议：开口 / 收口、处置建议、入出点会不会截掉台词。两个动作都走现成的改镜 / 后期块路径
+// 建议的动作名；value 是界面文案（同时是字典 key），渲染时翻译
+const ASR_ACTIONS = { keep: '原声可用', listen: '先听一遍', dub: '这镜改走配音', retake: '重拍' }
+const sec = (v) => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : '—')
+const lineTimes = (a) => (a.line_times || []).map(x => (x ? `${sec(x.start)}–${sec(x.end)}s` : '—')).join(' / ')
+// 采用建议入出点：cut_in / use_seconds 只管剪辑、不进提示词。草稿直接写这一镜；制作中走「保存为新版本」（没有镜要重出）
+async function adoptCut() {
+  const c = cur.value.asr?.cut; const sid = cur.value.id
+  if (!c) return
+  let msg = t('把 {id} 的入点改成 {cin} 秒、片中时长改成 {use} 秒（片中用源片的 {cin}–{out} 秒）？\n\n只改剪辑，不重新生成，不花钱。', { id: sid, cin: sec(c.cut_in), use: sec(c.use_seconds), out: sec(c.out) })
+  if (locked.value) msg += '\n\n' + t('项目已开始制作：会保存为一个新版本，已有的首帧、视频和识别结果直接带过去。')
+  if (!await confirm(msg, { confirmLabel: t('采用') })) return
+  const patch = { cut_in: c.cut_in, use_seconds: c.use_seconds }
+  if (locked.value) { await mutate(null, { kind: 'shot_edit', shot_id: sid, ...patch }, `shots/${sid}`); return }
+  await withBusy(async () => {
+    try { await put(`${ep(store.projectId)}/shots/${sid}`, patch); await refreshProject(); toast(t('已采用建议入出点，重新装配 / 后期合成后生效')) }
+    catch (e) { await notice(e.message) }
+  })
+}
+// 这镜改走配音：把这一镜加进 post_graphics.dubbing 的配音镜（后期块，制作中也能改，后端按修订记入）。只改设置，不发请求
+async function dubThis() {
+  const sid = cur.value.id
+  const missing = cur.value.asr?.suggest?.missing_tts || []
+  let msg = t('把 {id} 加进「台词配音」的配音镜？\n\n后期合成时这一镜的台词改用角色绑定的 TTS 音色念，原声压低。这一步只改后期设置：不重新生成视频，不发请求。', { id: sid })
+  if (missing.length) msg += '\n\n' + t('还要先去角色页给{who}绑一个 TTS 音色，不绑的话后期合成会被拦下。', { who: missing.join(t('、')) })
+  if (!await confirm(msg, { confirmLabel: t('改走配音') })) return
+  await withBusy(async () => {
+    try {
+      const layers = await get(`${ep(store.projectId)}/post-layers`)   // 现读一份：别拿进页面时的旧后期块覆盖别处刚存的改动
+      const pg = layers.post_graphics || {}
+      const dub = pg.dubbing || {}
+      if (dub.mode === 'all') { toast(t('全集已经在走配音')); return }
+      const ids = dub.mode === 'shots' ? [...new Set([...(dub.shots || []), sid])] : [sid]
+      await put(`${ep(store.projectId)}/post-layers`, { post_graphics: withGraphics(pg, 'dubbing', dubbingBlock(dub, { mode: 'shots', shots: ids, duck: typeof dub.duck === 'number' ? dub.duck : 0.15 })) })
+      await refreshProject()
+      toast(t('已把 {id} 加进配音镜，重新做一次后期合成后生效', { id: sid }), { ttl: 7000 })
+    } catch (e) { await notice(e.message) }
+  })
+}
 </script>
 
 <template>
@@ -378,6 +419,22 @@ function asrClass(a) { return a.status === 'pass' || a.status === 'no_lines' ? '
             <div v-if="cur.asr" class="small" :class="asrClass(cur.asr)" style="margin-top:4px" :title="$t('期望「{s}」', { s: cur.asr.expected || '' })">
               {{ $t('台词识别：') }}{{ $t(T.asr[cur.asr.status]) }}{{ typeof cur.asr.cer === 'number' ? $t(' · 字错率 {cer}', { cer: cur.asr.cer }) : '' }}{{ cur.asr.heard ? $t(' · 听到「{s}」', { s: cur.asr.heard }) : '' }}
             </div>
+            <!-- 台词识别的时间与建议：视频重出过（指纹对不上）就只说过时了，不再给时间和入出点建议 -->
+            <div v-if="cur.asr && cur.asr.fresh === false" class="small warn" data-test="asr-stale">{{ $t('视频重出过，上面这份识别结果对的是旧视频——重跑一次台词识别（不花钱）') }}</div>
+            <template v-else-if="cur.asr">
+              <div v-if="typeof cur.asr.speech_start === 'number'" class="small" data-test="asr-times">
+                {{ $t('开口 {a}s · 收口 {b}s', { a: sec(cur.asr.speech_start), b: sec(cur.asr.speech_end) }) }}<span v-if="(cur.asr.line_times || []).length > 1" class="hint">{{ $t(' · 逐句 {s}', { s: lineTimes(cur.asr) }) }}</span><span v-if="cur.cut_in != null || cur.use_seconds != null" class="hint">{{ $t(' · 片中入点 {cin}、用 {use}', { cin: cur.cut_in != null ? sec(cur.cut_in) + 's' : $t('自动'), use: cur.use_seconds != null ? sec(cur.use_seconds) + 's' : $t('到镜尾') }) }}</span>
+              </div>
+              <div v-if="cur.asr.suggest" class="small" data-test="asr-suggest" style="margin-top:2px">
+                {{ $t('建议：') }}<b>{{ $t(ASR_ACTIONS[cur.asr.suggest.action] || '') }}</b><template v-if="cur.asr.suggest.action !== 'keep'"> — {{ cur.asr.suggest.reason }}</template>
+                <div v-for="(n, i) in cur.asr.suggest.notes || []" :key="i" class="hint small">{{ n }}</div>
+                <button v-if="cur.asr.suggest.action === 'dub' && !cur.asr.suggest.dubbed && !d?.readonly_reason" class="btn sm" style="margin-top:4px" data-test="asr-dub" @click="dubThis">{{ $t('这镜改走配音') }}</button>
+              </div>
+              <div v-if="cur.asr.cut" class="small warn" data-test="asr-cut" style="margin-top:2px">
+                {{ $t('台词在 {a}–{b} 秒，片中只用了 {c}–{d} 秒，会截掉台词。建议入点 {cin} 秒、片中时长 {use} 秒（出点 {out} 秒）。', { a: sec(cur.asr.cut.speech[0]), b: sec(cur.asr.cut.speech[1]), c: sec(cur.asr.cut.used[0]), d: sec(cur.asr.cut.used[1]), cin: sec(cur.asr.cut.cut_in), use: sec(cur.asr.cut.use_seconds), out: sec(cur.asr.cut.out) }) }}
+                <div><button class="btn sm" style="margin-top:4px" :disabled="!canEdit" data-test="asr-adopt-cut" @click="adoptCut">{{ $t('采用建议入出点') }}</button></div>
+              </div>
+            </template>
           </div>
         </div>
 

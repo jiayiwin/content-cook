@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from genkit.providers import ProviderError
 from genkit.router import build_provider
@@ -185,6 +185,28 @@ def _items(value: str | None, *, label: str) -> list[str] | None:
     return result
 
 
+def _asr_notes(spec: Mapping[str, Any], row: Mapping[str, Any]) -> list[str]:
+    """asr-qc 每镜判定下面多打的几行：开口 / 收口时间、处置建议（原声可用的不打）、入出点会不会截掉台词。"""
+
+    from .speech_timing import advise, cut_suggestion
+
+    shots = [s for s in spec.get("shots", ()) if isinstance(s, Mapping)]
+    index = next((i for i, s in enumerate(shots) if str(s.get("id")) == str(row.get("shot_id"))), -1)
+    shot = shots[index] if index >= 0 else None
+    out: list[str] = []
+    if row.get("speech_start") is not None:
+        out.append(f"开口 {row['speech_start']:g}s · 收口 {row['speech_end']:g}s")
+    advice = advise(row, spec=spec, shot=shot)
+    if advice and advice["action"] != "keep":
+        out.append("建议：" + "；".join([advice["reason"], *advice["notes"]]))
+    if shot is not None:
+        found = cut_suggestion(shot, row, shots[index + 1] if index + 1 < len(shots) else None)
+        if found:
+            out.append(f"入出点会截掉台词（台词 {found['speech'][0]:g}–{found['speech'][1]:g}s，片中只用 {found['used'][0]:g}–{found['used'][1]:g}s）："
+                       f"建议 cut_in {found['cut_in']:g}、use_seconds {found['use_seconds']:g}")
+    return out
+
+
 def _summary(result: dict[str, Any]) -> None:
     print(f"{result['run_id']}: {result['status']}")
     if result.get("run_dir"):
@@ -284,6 +306,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             for row in report["rows"]:
                 mark = {"pass": "✓", "review": "?", "fail": "✗", "silent": "✗", "stray": "△", "no_lines": "·", "missing_video": "-"}[row["status"]]
                 print(f"{mark} {row['shot_id']:<22} {row['status']:<13} cer={row['cer']}  期望「{row['expected']}」 听到「{row['heard']}」")
+                for extra in _asr_notes(spec, row):
+                    print(f"    {extra}")
             print(f"summary: {report['summary']}")
             failing = failed_shot_ids(report, include_stray=args.include_stray)
             if args.record_retakes and failing:

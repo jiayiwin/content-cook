@@ -32,6 +32,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from .assembly import JOIN_GROUP, AssemblyError, _filter_path, _INTERMEDIATE_ENCODE, _run, _subtitle_filters, _sync_file, _text_file
 from .assembly import _temporary_destination, delivery_settings, join_inputs, replace_final
+from . import speech_timing
 from .media import MediaValidationError, probe_media
 from .segmented import adelay_samples, premix_audio
 from .segmented import concat_entry as _concat_entry
@@ -1612,18 +1613,28 @@ def compose_post(
             vo_spans_by_shot.setdefault(str(row["shot"]), []).append((vo_start, vo_start + float(row["duration"])))
     subtitle_cuts: list[dict[str, Any]] = []
     shots_by_id = {str(s["id"]): s for s in spec.get("shots", ())}
+    # 台词识别报告（manifests/asr_qc.json）的逐镜结果：没跑过识别就是空表，字幕窗照旧（显式窗 / 均分槽）
+    recognized_rows = speech_timing.load_rows(root) if display == "speech" else {}
     for item in items:
         if item.kind != "shot":
             continue
-        lines = [ln for ln in (shots_by_id[item.item_id].get("lines") or ()) if isinstance(ln, Mapping) and has_text(ln)]
+        shot_lines = [ln for ln in (shots_by_id[item.item_id].get("lines") or ()) if isinstance(ln, Mapping)]
+        line_index = [i for i, ln in enumerate(shot_lines) if has_text(ln)]
+        lines = [shot_lines[i] for i in line_index]
         if not lines:
             continue
+        # 字幕窗优先级：这句显式写的 > 识别报告里新鲜（视频指纹对得上）的逐句时间 > 均分槽。
+        # 配音镜不用识别时间：配音句是按均分槽排的（_dub_schedule），字幕要跟配音的声音走，不跟被压低的原声走
+        recognized = (speech_timing.fresh_windows(recognized_rows, item.item_id, shot_lines, item.source)
+                      if recognized_rows and item.item_id not in dub_plan["shots"] else None)
         usable = max(0.5, item.duration - 0.5)
         slot = usable / len(lines)
         drawn_lines: list[Mapping[str, Any]] = []
         drawn_windows: list[tuple[float, float]] = []
         for k, ln in enumerate(lines):
             window = explicit_window(ln)
+            if window is None and recognized is not None and recognized[line_index[k]][0] < item.duration:
+                window = recognized[line_index[k]]
             if display == "full_shot":
                 s, e = item.start, item.start + item.duration
             elif window is not None:

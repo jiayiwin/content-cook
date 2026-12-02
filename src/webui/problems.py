@@ -63,6 +63,8 @@ KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("overlay", ("交付面", "遮挡区")),
     # 参考槽位用途 / 尾帧续接（DESIGN §30）：告警里会出现「参考镜」「首帧」这些连续性/正文分类的词，排在它们前面
     ("reference", ("参考图", "尾帧", "reference_roles", "ref_tail")),
+    # 入出点会截掉识别到的台词（storyvideo.speech_timing.cut_conflict_warnings）：句子里有「台词」「时长」，排在它们前面
+    ("edit", ("片中只用了",)),
     # 「整段没有一个具体例子」「回答只有 N 字」这两句里没有「台词」二字，不点名就落进「其他」——
     # 它们说的都是台词本身（播客与剧本工作台都会出），归「台词」比归「播客」准：工作台的通用稿也判这两条
     ("dialogue", ("台词", "对白", "语速", "发声", "口齿", "偏紧", "装不下", "旁白", "具体例子", "结论加原因")),
@@ -72,7 +74,7 @@ KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("timing", ("beat", "时长", "留白", "覆盖", "重叠")),
     ("text", ("镜号", "文件名", "版本号", "同上", "提示词", "可读文字", "文字")),
 )
-KIND_LABELS = {"vision": "看帧", "craft": "工艺", "genre": "题材", "pairing": "搭配", "form": "形态", "book": "绘本", "image": "出图", "clip": "单条视频", "withhold": "揭示", "contract": "契约", "screenplay": "剧本", "dialogue": "台词", "continuity": "连续性", "performance": "表演", "camera": "镜头", "timing": "时长", "text": "正文", "overlay": "遮挡区", "reference": "参考图", "podcast": "播客", "publish": "发布稿", "other": "其他"}
+KIND_LABELS = {"craft": "工艺", "genre": "题材", "pairing": "搭配", "form": "形态", "book": "绘本", "image": "出图", "clip": "单条视频", "withhold": "揭示", "contract": "契约", "screenplay": "剧本", "edit": "剪辑", "dialogue": "台词", "continuity": "连续性", "performance": "表演", "camera": "镜头", "timing": "时长", "text": "正文", "overlay": "遮挡区", "reference": "参考图", "podcast": "播客", "vision": "看帧", "publish": "发布稿", "other": "其他"}
 
 
 def classify(text: str) -> str:

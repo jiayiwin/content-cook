@@ -526,12 +526,39 @@ def shot_detail(
         # 重拍处置与重投计数（DESIGN §24）：每道闸的缺陷/处置/原因/历史，以及首帧/视频各提交过几次
         "qc_meta": {"frames": frame_meta, "videos": video_meta},
         "attempts": attempts,
-        "asr": (
-            {k: (asr or {})[shot_id].get(k) for k in ("status", "cer", "expected", "heard")}
-            if asr and shot_id in asr and has_video else None
-        ),
+        # 剪辑层入出点（装配 / 后期只用源片的这一段）：没写 = null，装配按人声自动掐头、用到镜尾
+        "cut_in": shot.get("cut_in"),
+        "use_seconds": shot.get("use_seconds"),
+        "asr": asr_detail(spec, shot, (asr or {}).get(shot_id)) if asr and shot_id in asr and has_video else None,
         "links": dict((links or {}).get(shot_id) or _empty_links()),
     }
+
+
+def asr_detail(spec: Mapping[str, Any], shot: Mapping[str, Any], row: Mapping[str, Any]) -> dict[str, Any]:
+    """一镜的台词识别结果给界面的形状：判定四项照旧；新报告多出开口 / 收口 / 逐句时间、新旧（``fresh``：视频重出过
+    就是 False，老报告没记指纹是 None）、处置建议（``suggest``）、入出点冲突与建议值（``cut``，没有冲突是 None）。
+    时间和入出点建议只在识别的确实是盘上这条视频时给。"""
+
+    from storyvideo import speech_timing
+
+    shot_id = str(shot["id"])
+    out: dict[str, Any] = {k: row.get(k) for k in ("status", "cer", "expected", "heard")}
+    fresh = speech_timing.row_fresh(row, Path(spec["output_root"]) / "02_video" / f"{shot_id}.mp4")
+    out["fresh"] = fresh
+    timed = fresh is True
+    out["speech_start"] = row.get("speech_start") if timed else None
+    out["speech_end"] = row.get("speech_end") if timed else None
+    out["line_times"] = row.get("line_times") if timed else None
+    out["suggest"] = speech_timing.advise(row, spec=spec, shot=shot) if fresh is not False else None
+    out["cut"] = None
+    if timed:
+        shots = [s for s in spec.get("shots", ()) if isinstance(s, Mapping)]
+        index = next((i for i, s in enumerate(shots) if str(s.get("id")) == shot_id), -1)
+        following = shots[index + 1] if 0 <= index < len(shots) - 1 else None
+        current = "".join(str(line.get("zh") or "") for line in (shot.get("lines") or ()) if isinstance(line, Mapping))
+        if current == str(row.get("expected") or ""):
+            out["cut"] = speech_timing.cut_suggestion(shot, row, following)
+    return out
 
 
 def cover_url(spec: Mapping[str, Any], frames_done: list[str] | None = None) -> str | None:
@@ -633,6 +660,13 @@ def episode_detail(
     final_path, final_kind = _deliverable_path(spec)
     final_exists = final_path.is_file()
     asr = asr_rows(spec)
+    # 入出点会截掉识别到的台词（依赖出片后的台词识别报告，所以不在静态检查里）：进问题卡，分类「剪辑」
+    try:
+        from storyvideo.speech_timing import cut_conflict_warnings
+
+        warnings = warnings + cut_conflict_warnings(spec, asr)
+    except Exception:  # noqa: BLE001 - 识别报告写坏了不拦详情页
+        pass
     links = shot_links(spec)
     vo = spec.get("voice_over") or {}
     pg = spec.get("post_graphics") or {}

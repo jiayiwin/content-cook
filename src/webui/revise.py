@@ -320,6 +320,7 @@ def _apply_locked(episode_id: str, mutation: Mapping[str, Any], new_id: str, pat
                 new_qc["gates"][gate] = {"status": "pending_review", "items": kept, "evidence": [],
                                         "expected_items": [str(s["id"]) for s in new_norm["shots"]]}
         write_qc(new_root / "manifests" / "qc.json", new_qc)
+    _carry_asr_rows(old_root, new_root, copied["videos"])
 
     with StoryVideoRunner(str(deps.PROJECT_ROOT)) as runner:
         if copied["frames"] or copied["videos"]:
@@ -330,6 +331,28 @@ def _apply_locked(episode_id: str, mutation: Mapping[str, Any], new_id: str, pat
     result["copied"] = copied
     result["from"] = episode_id
     return result
+
+
+def _carry_asr_rows(old_root: Path, new_root: Path, video_ids: list[str]) -> None:
+    """台词识别结果跟着视频走：带过去的视频字节没变（报告里记的指纹照样对得上），新版本不用重跑识别就有
+    开口 / 收口时间——「采用建议入出点」在制作中的项目上就是开一个新版本，没有这一步新版本里反而看不到时间了。
+    只带复用视频的那几行；旧报告读不出就不带（重跑一次识别即可，不花钱）。"""
+
+    from storyvideo.asr_qc import summarize_rows
+    from storyvideo.speech_timing import load_rows
+
+    if not video_ids:
+        return
+    rows = load_rows(old_root)
+    kept = [rows[sid] for sid in video_ids if sid in rows and rows[sid].get("status")]
+    if not kept:
+        return
+    try:
+        old_report = deps.read_json_bom(old_root / "manifests" / "asr_qc.json")
+    except (OSError, ValueError):
+        return
+    report = {k: old_report.get(k) for k in ("schema_version", "engine", "model", "threshold") if k in old_report}
+    atomic_write_json(new_root / "manifests" / "asr_qc.json", {**report, "rows": kept, "summary": summarize_rows(kept)})
 
 
 __all__ = ["ReviseError", "MUTATION_KINDS", "apply_mutation", "impact", "preview", "apply", "suggest_revision_id"]

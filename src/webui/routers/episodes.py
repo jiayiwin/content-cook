@@ -557,6 +557,10 @@ class ShotEdit(BaseModel):
     # 参考槽位用途 + 尾帧续接（DESIGN §30）：None = 没动；reference_roles [] = 清掉；ref_tail {} / "" = 清掉
     reference_roles: list[dict[str, Any]] | None = None
     ref_tail: dict[str, Any] | str | None = None
+    # 剪辑层入出点（装配 / 后期只用源片的一段，不进提示词）：None = 没动，"" = 清掉（回到自动掐头 / 用到镜尾），
+    # 数字 = 秒。镜头页「采用建议入出点」走这两项；范围（0.5 ≤ use_seconds ≤ dur、cut_in + use_seconds ≤ dur）由 normalize_spec 把关
+    cut_in: float | str | None = None
+    use_seconds: float | str | None = None
 
 
 _AXIS_KEYS = ("anchors", "side", "screen", "break")
@@ -836,6 +840,14 @@ def _apply_shot_fields(target: dict[str, Any], edit: ShotEdit) -> None:
             target["reference_roles"] = cleaned_roles
         else:
             target.pop("reference_roles", None)
+    for key in ("cut_in", "use_seconds"):
+        value = getattr(edit, key)
+        if value is None:
+            continue
+        if isinstance(value, str) and not value.strip():
+            target.pop(key, None)
+        else:
+            target[key] = value   # 不是数、越界都交给 normalize_spec 报（写盘前校验）
 
 
 def _load_editable(episode_id: str) -> tuple[Path, dict[str, Any], dict[str, Any]]:

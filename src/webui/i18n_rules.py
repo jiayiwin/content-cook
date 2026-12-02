@@ -453,6 +453,19 @@ EXACT: dict[str, str] = {
         "No frame could be sampled from the video (ffmpeg) — the file may be damaged; regenerate this shot's video and try again",
     "出场人数": "Characters on screen",
     "画面无文字": "No text in the picture",
+    # ---- asr-timing：台词识别的处置建议（storyvideo/speech_timing.advise 的 reason / notes，无变量的整句）
+    "原声可用": "Original audio is usable",
+    "错的多半是同音字，先听一遍：听得懂就留原声，听不懂这镜改走配音":
+        "The errors are mostly homophones; listen first: keep the original audio if it is intelligible, otherwise dub this shot",
+    "只想去掉这段声音，可以在后期给这一镜加一段静音，不用重拍":
+        "To just remove this sound, add a silence range to this shot in post instead of retaking it",
+    "该说话没说（没识别到人声）：画面里的嘴没动，配音会穿帮，建议重拍":
+        "The line was not spoken (no speech recognized): the mouth does not move, so dubbing would show; a retake is suggested",
+    "没识别到人声；这一镜是画外说话方式，不用对口型，改走配音把台词补上":
+        "No speech recognized; this shot uses off-screen speech, so no lip sync is needed: dub it to add the line",
+    "这一镜已经在走配音，成片里配音会盖过原声": "This shot is already dubbed; the dub covers the original audio in the final cut",
+    "这一镜露嘴，配音可能对不上口型：介意就重拍，或把它改成画外说话方式":
+        "The mouth is visible in this shot, so a dub may not match the lips: retake it if that matters, or switch it to off-screen speech",
 }
 
 
@@ -2976,7 +2989,35 @@ _SECURITY_REVIEW_RULES: list[tuple[str, str]] = [
 ]
 
 
+# ---------------------------------------------------------------------------- asr-timing：台词识别的时间与建议
+#
+# storyvideo/speech_timing.py：入出点会截掉台词的问题卡（整句 + 影响 / 改法两半，三种截法）、处置建议里带变量的几句；
+# genkit/capabilities.py：按模型累计的台词实测提醒。全部带 ^$，不会误伤别的规则。
+
+_CUT_SPAN = r"台词在 ([\d.]+)–([\d.]+) 秒，本镜片中只用了 ([\d.]+)–([\d.]+) 秒，"
+_CUT_SPAN_EN = r"the line is spoken at \1–\2 s but the cut only uses \3–\4 s of this shot, "
+_CUT_FIX = (r"把入点 cut_in 改成 ([\d.]+)、片中时长 use_seconds 改成 ([\d.]+)（出点 ([\d.]+) 秒）；镜头页的台词识别结果下面可以一键采用",
+            r"set cut_in to \1 and use_seconds to \2 (out point \3 s); the shot page can apply this in one click below the dialogue ASR result")
+
+_ASR_TIMING_RULES: list[tuple[str, str]] = [
+    *_carded((_CUT_SPAN + r"开口被砍掉 ([\d.]+) 秒、收口被截掉 ([\d.]+) 秒", _CUT_SPAN_EN + r"so its start is cut by \5 s and its end by \6 s"),
+             _CUT_FIX),
+    *_carded((_CUT_SPAN + r"开口被砍掉 ([\d.]+) 秒", _CUT_SPAN_EN + r"so its start is cut by \5 s"), _CUT_FIX),
+    *_carded((_CUT_SPAN + r"收口被截掉 ([\d.]+) 秒", _CUT_SPAN_EN + r"so its end is cut by \5 s"), _CUT_FIX),
+    (r"^无台词镜里冒出了人声「(.*?)」，建议重拍$", r'Speech turned up in a shot with no lines ("\1"); a retake is suggested'),
+    (r"^有人声但念错了（字错率 ([\d.]+)）：画面留着，这镜改走配音$",
+     r"There is speech but the line is wrong (character error rate \1): keep the picture and dub this shot"),
+    (r"^先去角色页给(.+?)绑一个 TTS 音色，不绑的话后期合成会被拦下$",
+     r"First bind a TTS voice to \1 on the Characters page; without it compositing will be blocked"),
+    (r"^视频模型 (.+?) 在本机的台词实测通过率 (\d+)%（(\d+) 镜，其中念错或没念 (\d+) 镜）——台词镜建议走「台词配音」，或换一个视频模型$",
+     r"Video model \1 has a measured dialogue pass rate of \2% on this machine (\3 shots, \4 of them wrong or not spoken) — "
+     r"consider dialogue dubbing for shots with lines, or switch to another video model"),
+]
+
+
 PATTERNS: list[tuple[str, str]] = [
+    # ---- asr-timing：台词识别的时间与建议（全部整句锚定，放最前面不会误伤别的规则）
+    *_ASR_TIMING_RULES,
     # ---- 按题材审稿（DESIGN §49）、剧本工艺审稿与播客真人感审稿：整句全部带 ^$，句头「按题材卡「」「按工艺清单审稿」「按真人感清单审稿」
     #      很特别，放最前面不会误伤别的规则
     *_GENRE_REVIEW_RULES,

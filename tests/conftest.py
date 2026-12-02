@@ -12,6 +12,9 @@ import pytest
 
 os.environ["STORYSTUDIO_PLUGINS"] = "off"
 os.environ.pop("STORYSTUDIO_PLUGIN_PATH", None)   # 开发机上设过的额外插件目录也不认：测试里打开开关时只看临时目录
+# 台词实测记录（genkit.speech_stats）默认不读不写：它存在本机设置目录里，测试不能往里记假样本，也不能被里面的真样本左右。
+# 要测它的用例自己 monkeypatch 成 on，并把 STORYSTUDIO_HOME 指到临时目录。
+os.environ["STORYSTUDIO_SPEECH_STATS"] = "off"
 
 PLUGIN_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "plugins"
 

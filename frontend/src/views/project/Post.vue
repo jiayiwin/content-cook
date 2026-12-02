@@ -206,6 +206,11 @@ async function runLocal(path, body, label) {
       const r = task.result
       const msg = [t('通过 {pass} · 待复核 {review} · 不符 {fail} · 无台词镜有语音 {stray} · 无视频 {missing}', { pass: r.summary.pass, review: r.summary.review || 0, fail: r.summary.fail, stray: r.summary.stray, missing: r.summary.missing_video })]
       if (r.recorded_retakes.length) msg.push(t('已自动记重拍：{shots}', { shots: r.recorded_retakes.join(sep()) }))
+      // 处置建议（只是提示，动作在镜头页逐镜点）：改走配音 / 重拍 / 入出点会截掉台词
+      const sg = r.suggest || {}
+      if (sg.dub?.length) msg.push(t('建议改走配音：{shots}', { shots: sg.dub.join(sep()) }))
+      if (sg.retake?.length) msg.push(t('建议重拍：{shots}', { shots: sg.retake.join(sep()) }))
+      if (sg.cut?.length) msg.push(t('入出点会截掉台词：{shots}（镜头页可以一键采用建议值）', { shots: sg.cut.join(sep()) }))
       await notice(t('台词识别完成') + '\n\n' + msg.join('\n'))
     } else toast(t('后期合成完成，去「成片」看'))
   } catch (e) { await notice(t('{label}失败：', { label }) + '\n\n' + e.message)   // 服务重启 / 任务记录没了：轮询抛错也要有一句提示

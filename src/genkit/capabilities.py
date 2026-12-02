@@ -244,6 +244,29 @@ def effective_model(spec_model: str | None, role_model: str) -> str:
     return role_model
 
 
+def _speech_stat_issues(spec: Mapping[str, Any], adapter: str, model: str, out: dict[str, Any]) -> list[dict[str, Any]]:
+    """这个视频来源 + 模型的台词实测记录（本机跑过的台词识别累计）：样本够多且念错 / 没念的比例高时给一条提醒。
+    样本太少不说话；本集没有台词镜、或已经全集走配音的也不说。累计放进 ``out["speech_stats"]`` 给界面用。"""
+
+    from . import speech_stats
+
+    stats = speech_stats.summary_for(adapter, model)
+    out["speech_stats"] = stats
+    if not speech_stats.should_warn(stats):
+        return []
+    shots = [s for s in spec.get("shots", ()) if isinstance(s, Mapping)]
+    if not any(s.get("lines") for s in shots):
+        return []
+    graphics = spec.get("post_graphics") if isinstance(spec.get("post_graphics"), Mapping) else {}
+    dubbing = graphics.get("dubbing") if isinstance(graphics.get("dubbing"), Mapping) else {}
+    if str(dubbing.get("mode") or "") == "all":
+        return []
+    percent = round(float(stats["pass_rate"] or 0.0) * 100)
+    return [{"level": "warn", "role": "video",
+             "message": f"视频模型 {model} 在本机的台词实测通过率 {percent}%（{stats['shots']} 镜，其中念错或没念 {stats['bad']} 镜）"
+                        "——台词镜建议走「台词配音」，或换一个视频模型"}]
+
+
 def check_spec(spec: Mapping[str, Any], settings: Any) -> dict[str, Any]:
     """按当前模型设置检查一份 spec：返回图/视频两侧的能力记录与问题列表。
 
@@ -266,6 +289,9 @@ def check_spec(spec: Mapping[str, Any], settings: Any) -> dict[str, Any]:
         model = effective_model(params.get("model"), settings_mod.effective(cfg, role).model)
         caps = lookup(role, cfg.adapter, model, base_url=cfg.base_url)
         out[role] = caps
+        if role == "video":
+            # 台词实测记录（genkit.speech_stats）：这个来源 + 模型在本机念台词的累计结果；有没有参数范围记录都要说
+            issues.extend(_speech_stat_issues(spec, cfg.adapter, model, out))
         if not caps.get("known"):
             issues.append({"level": "info", "role": role,
                            "message": f"{'生图' if role == 'image' else '视频'}已绑定 {model or '（未填模型）'}，但没有它的参数范围记录（画幅 / 尺寸 / 时长），越界只会在提交时被服务商报错——不影响开始制作"})

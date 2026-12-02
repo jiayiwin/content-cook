@@ -610,6 +610,28 @@ def set_dubbed_shots_offscreen(episode_id: str, req: OffscreenRequest) -> dict[s
     return {"changed": targets}
 
 
+def _asr_suggestions(spec: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """识别完按建议归一下类：``{dub, retake, listen, cut}`` 各是镜号列表（``storyvideo.speech_timing`` 的纯函数算的）。"""
+
+    from storyvideo import speech_timing
+
+    shots = [s for s in spec.get("shots", ()) if isinstance(s, dict)]
+    by_id = {str(s["id"]): (i, s) for i, s in enumerate(shots)}
+    out: dict[str, list[str]] = {"dub": [], "retake": [], "listen": [], "cut": []}
+    for row in rows:
+        sid = str(row.get("shot_id"))
+        if sid not in by_id:
+            continue
+        index, shot = by_id[sid]
+        advice = speech_timing.advise(row, spec=spec, shot=shot)
+        if advice and advice["action"] in out and not advice["dubbed"]:
+            out[advice["action"]].append(sid)
+        following = shots[index + 1] if index + 1 < len(shots) else None
+        if speech_timing.cut_suggestion(shot, row, following) is not None:
+            out["cut"].append(sid)
+    return out
+
+
 class AsrRequest(BaseModel):
     only: list[str] | None = None
     threshold: float = 0.3
@@ -653,7 +675,9 @@ def start_asr_qc(episode_id: str, req: AsrRequest) -> dict[str, Any]:
                     except RUNNER_ERRORS as exc:
                         errors.append(f"{shot_id}: {exc}")
         return {"summary": report["summary"], "rows": report["rows"], "failing": failing,
-                "recorded_retakes": recorded, "record_errors": errors, "threshold": req.threshold, "model": req.model}
+                "recorded_retakes": recorded, "record_errors": errors, "threshold": req.threshold, "model": req.model,
+                # 处置建议（只是多出来的信息，记不记重拍仍只看上面的 failing）：哪些镜建议改走配音 / 重拍、哪些镜的入出点会截掉台词
+                "suggest": _asr_suggestions(spec, report["rows"])}
 
     try:
         task_id = tasks.start("asr-qc", episode_id, work, params=req.model_dump())

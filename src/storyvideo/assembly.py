@@ -27,6 +27,7 @@ from typing import Any
 import uuid
 
 from .fontfaces import drawtext_font
+from . import speech_timing
 from .media import MediaInfo, MediaValidationError, validate_media
 
 
@@ -755,6 +756,30 @@ def _explicit_subtitle_windows(
     return windows
 
 
+def _recognized_subtitle_windows(
+    rows: Mapping[str, Mapping[str, Any]],
+    shot_id: str,
+    lines: Sequence[Mapping[str, Any]],
+    source: Path,
+    *,
+    cut_seconds: float,
+    duration_seconds: float,
+) -> list[tuple[float, float]] | None:
+    """台词识别报告里这一镜的逐句时间 → 字幕窗（相对入点、夹进可用时长）。说不准就 None，调用方照旧用人声包络的估算：
+    没有这一镜的行、识别没通过、台词改过、有一句没对上时间、视频重出过（指纹对不上），或有一句整个落在入点之前。"""
+
+    recognized = speech_timing.fresh_windows(rows, shot_id, lines, source)
+    if recognized is None:
+        return None
+    windows = [
+        (max(0.0, start - cut_seconds), min(duration_seconds, end - cut_seconds))
+        for start, end in recognized
+    ]
+    if any(end <= start for start, end in windows):
+        return None
+    return windows
+
+
 def _wrap_text(text: str, maximum_units: int) -> tuple[str, int]:
     """Wrap subtitle text without a runtime Pillow/font dependency."""
 
@@ -1265,6 +1290,8 @@ def assemble_episode(
             text_directory = temporary / "subtitles"
             text_directory.mkdir()
 
+            # 台词识别报告（manifests/asr_qc.json）的逐镜结果：没跑过识别就是空表，下面一步都不多走，成片与以前逐字节相同
+            recognized_rows = speech_timing.load_rows(output_root)
             pending_carry: _Carry | None = None
             for shot, source, source_info in sources:
                 shot_id = str(shot["id"])
@@ -1323,6 +1350,14 @@ def assemble_episode(
                 )
                 if subtitle_display == "speech" and explicit_windows is not None:
                     windows = explicit_windows
+                elif subtitle_display == "speech" and recognized_rows and lines:
+                    # 字幕窗优先级：spec 显式写的 > 台词识别报告里新鲜（视频指纹对得上）的逐句时间 > 上面按人声包络的估算
+                    recognized_windows = _recognized_subtitle_windows(
+                        recognized_rows, shot_id, lines, source,
+                        cut_seconds=cut_seconds, duration_seconds=full_duration,
+                    )
+                    if recognized_windows is not None:
+                        windows = recognized_windows
                 if subtitle_display == "full_shot":
                     windows = [(0.0, effective_duration) for _line in lines]
                 if effective_duration < full_duration - 1e-6 and lines:
