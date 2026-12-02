@@ -21,6 +21,8 @@
   的「无文字」与本镜声明的可读文字互相打架；整集提醒一次：可读文字靠出图模型渲染，中文字形不稳要核对。
 * **交付面遮挡区**（DESIGN §27）：``delivery.overlay_regions`` / ``overlay_preset`` 配了平台的状态栏/互动栏/文案区，
   可读文字的 ``position`` 落在里面、或字幕块落在里面 → 「会被交付面挡住」；位置描述只做粗略映射，没方位词的不判。
+* **镜内开口秒**（``lines[].at``，2026-12-02）：开口秒 + 这句的估时超出本镜可用时长；同镜两句的时间撞在一起；
+  声明了开口秒的句子落在本镜剪辑入出点（``cut_in`` / ``use_seconds``）之外。估时沿用 preview 的 4.5 字/秒。
 """
 
 from __future__ import annotations
@@ -361,7 +363,8 @@ def check_reaction_after_impact(spec: Mapping[str, Any]) -> list[str]:
 def check_voice_over(spec: Mapping[str, Any]) -> list[str]:
     """旁白与对白不重叠、旁白不超出本镜（两条人声怎么分轨里能直接算出来的两条）。语速沿用 preview 的 4.5 字/秒。"""
 
-    from .preview import CHARS_PER_SECOND, HEAD_SECONDS, shot_duration_budget
+    from .preview import CHARS_PER_SECOND, HEAD_SECONDS, dialogue_schedule, shot_duration_budget
+    from .prompts import shot_has_line_timing
 
     vo = spec.get("voice_over")
     if not isinstance(vo, Mapping):
@@ -391,6 +394,10 @@ def check_voice_over(spec: Mapping[str, Any]) -> list[str]:
         budget = shot_duration_budget(shot)
         if budget["dialogue_chars"]:
             talk_start, talk_end = HEAD_SECONDS, round(HEAD_SECONDS + budget["speech_seconds"], 1)
+            if shot_has_line_timing(shot):
+                # 台词声明了镜内开口秒：对白时段按声明的时刻排，不再假设开头 0.8 秒就开口
+                rows = dialogue_schedule(shot)
+                talk_start, talk_end = round(min(r["start"] for r in rows), 1), round(max(r["end"] for r in rows), 1)
             if at < talk_end and end > talk_start:
                 warnings.append(f"shot {sid}: 旁白「{text[:12]}…」（{at:g}–{end:g}s）与对白（约 {talk_start:g}–{talk_end:g}s）同一时段——两条人声叠在一起谁都听不清；旁白挪到对白说完之后（≥ {talk_end:g}s），或放到没台词的镜")
     return warnings
@@ -1173,9 +1180,15 @@ def _shot_is(shot: Mapping[str, Any], words_zh: tuple[str, ...], words_en: tuple
 def _first_event_seconds(shot: Mapping[str, Any]) -> float | None:
     """首镜里第一件观众能感知的事发生在第几秒：台词开口（字幕起点或默认 0.8s）、第一条 beat 的起点。都没有 = None。"""
 
+    from .prompts import line_open_seconds
+
     candidates: list[float] = []
     for line in shot.get("lines") or ():
         if not isinstance(line, Mapping):
+            continue
+        declared = line_open_seconds(line)
+        if declared is not None:
+            candidates.append(declared)   # 这句写明了镜内开口秒，按它算
             continue
         start = line.get("subtitle_start_seconds")
         try:
@@ -1547,6 +1560,83 @@ def check_shot_language(spec: Mapping[str, Any]) -> list[str]:
     return warnings
 
 
+# ---- 镜内开口秒（2026-12-02）：lines[].at 声明了「这句在本镜第几秒开口」之后能静态算出来的三类问题。
+#      估时沿用 preview 的那一套（字数 ÷ 4.5 字/秒），不另造字速；只看声明了开口秒的镜，没声明的镜一条不报。
+#      ① 开口秒 + 这句的估时超出本镜可用时长（时长扣掉末尾反应）；② 这句开口时上一句按估时还没说完；
+#      ③ 剪辑层的入出点把这句截在外面：开口在 cut_in 之前，或开口 / 说完在出点（入点 + use_seconds）之后而下一镜
+#      没声明 audio_carry。没写 cut_in 时入点是装配层按开口前静音自动掐的，这里用同一组常量估。
+def _cut_window(shot: Mapping[str, Any], dur: float, first_start: float) -> tuple[float, float | None, bool]:
+    """本镜在成片里用的那一段：``(入点, 出点或 None, 入点是不是作者写明的)``。没写 use_seconds = 用到镜尾（None）。"""
+
+    from .assembly import _MAX_TRIM_FRACTION, _SPEECH_KEEP_SECONDS
+
+    def _num(value: Any) -> float | None:
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+    cut_in = _num(shot.get("cut_in"))
+    use = _num(shot.get("use_seconds"))
+    explicit = cut_in is not None
+    start = cut_in if explicit else max(0.0, min(first_start - _SPEECH_KEEP_SECONDS, dur * _MAX_TRIM_FRACTION))
+    return round(start, 2), (round(min(dur, start + use), 2) if use is not None else None), explicit
+
+
+def check_line_timing(spec: Mapping[str, Any]) -> list[str]:
+    """镜内开口秒的三类静态核对（见上面的说明）。每条给改法。"""
+
+    from .preview import CHARS_PER_SECOND, TAIL_SECONDS, dialogue_schedule
+    from .prompts import shot_has_line_timing
+
+    warnings: list[str] = []
+    shots = [s for s in spec.get("shots", ()) if isinstance(s, Mapping)]
+    for position, shot in enumerate(shots):
+        if not shot_has_line_timing(shot):
+            continue
+        try:
+            dur = float(shot.get("dur") or 0)
+        except (TypeError, ValueError):
+            continue
+        if dur <= 0:
+            continue
+        sid = _text(shot.get("id"))
+        rows = dialogue_schedule(shot)
+        limit = round(dur - TAIL_SECONDS, 2)
+        cut_start, cut_end, cut_explicit = _cut_window(shot, dur, rows[0]["start"])
+        following = shots[position + 1] if position + 1 < len(shots) else None
+        carried = bool(following is not None and following.get("audio_carry") is True)   # 下一镜会把本镜剩下的声音带过去（L-cut）
+        use = float(shot["use_seconds"]) if cut_end is not None else 0.0
+        basis = (f"cut_in {cut_start:g} 秒 + use_seconds {use:g} 秒" if cut_explicit
+                 else f"自动掐头后约第 {cut_start:g} 秒起 + use_seconds {use:g} 秒")
+        fix_out = "把开口秒提前、加大 use_seconds，或让下一镜声明 audio_carry 把这句的声音带过去"
+        for i, row in enumerate(rows):
+            if row["at"] is None:
+                continue
+            at, end, n = row["at"], row["end"], row["index"]
+            if end > limit + 1e-6:
+                warnings.append(
+                    f"shot {sid}: 台词第 {n} 句写的是第 {at:g} 秒开口，按 {CHARS_PER_SECOND:g} 字/秒估要说到第 {end:g} 秒，"
+                    f"超出本镜可用的 {limit:g} 秒（时长 {dur:g} 秒扣掉末尾反应 {TAIL_SECONDS:g} 秒）"
+                    f"——把这句的开口秒提前、删词，或给本镜加时长")
+            if i and at < rows[i - 1]["end"] - 1e-6:
+                prev_end = rows[i - 1]["end"]
+                warnings.append(
+                    f"shot {sid}: 台词第 {n} 句写的是第 {at:g} 秒开口，上一句按 {CHARS_PER_SECOND:g} 字/秒估要说到第 {prev_end:g} 秒，两句撞在一起"
+                    f"——把这句的开口秒推到第 {prev_end:g} 秒之后，或把上一句提前、删短")
+            if cut_explicit and at < cut_start - 1e-6:
+                warnings.append(
+                    f"shot {sid}: 台词第 {n} 句写的是第 {at:g} 秒开口，本镜的剪辑入点 cut_in 是第 {cut_start:g} 秒，这句的开头在成片里被剪掉"
+                    f"——把开口秒改到入点之后，或把 cut_in 提前")
+            if cut_end is not None and not carried:
+                if at >= cut_end - 1e-6:
+                    warnings.append(
+                        f"shot {sid}: 台词第 {n} 句写的是第 {at:g} 秒开口，本镜片中只用到第 {cut_end:g} 秒（{basis}），"
+                        f"这句整句落在出点之后、成片里听不到——{fix_out}")
+                elif end > cut_end + 1e-6:
+                    warnings.append(
+                        f"shot {sid}: 台词第 {n} 句写的是第 {at:g} 秒开口、按 {CHARS_PER_SECOND:g} 字/秒估要说到第 {end:g} 秒，"
+                        f"本镜片中只用到第 {cut_end:g} 秒（{basis}），这句说到一半就被出点截断——{fix_out}")
+    return warnings
+
+
 def check_video_count(spec: Mapping[str, Any]) -> list[str]:
     """``video_params.count`` 写了 1 以外的值：流水线每镜只保留一条结果，适配器提交时一律只要 1 条（ADP-11），
     写几都不起作用。只提醒、不拦——spec 层拒绝的话，老项目（MiniMax-H3 曾放行 2 / 4）连打开都打不开。"""
@@ -1572,11 +1662,11 @@ def check_all(spec: Mapping[str, Any], *, image_adapter: str = "") -> list[str]:
         + check_reference_roles(spec, image_adapter=image_adapter) + check_tail_relay(spec) + check_genre_camera(spec)
         + check_text_carriers(spec) + check_camera_motion_single(spec) + check_reaction_after_impact(spec) + check_voice_over(spec)
         + check_shot_duration_ceiling(spec) + check_relation_boundaries(spec) + check_video_count(spec)
-        + check_shot_language(spec)
+        + check_shot_language(spec) + check_line_timing(spec)
     )
 
 
 __all__ = ["check_shot_id_case", "check_cast_mentions", "check_generability", "check_prompt_hygiene", "check_prompt_length", "check_purpose",
            "check_camera_columns", "check_beat_coverage", "check_locks", "surface_present", "check_readable_text", "check_variants", "check_axis", "check_overlays", "check_withhold", "check_contract", "check_form", "check_reference_roles", "check_tail_relay", "check_genre_camera",
            "check_text_carriers", "check_camera_motion_single", "check_reaction_after_impact", "check_voice_over",
-           "check_shot_duration_ceiling", "check_relation_boundaries", "check_video_count", "check_shot_language", "check_all", "PURPOSES", "PURPOSE_LABELS", "SCENE_TYPES", "SCENE_TYPE_LABELS"]
+           "check_shot_duration_ceiling", "check_relation_boundaries", "check_video_count", "check_shot_language", "check_line_timing", "check_all", "PURPOSES", "PURPOSE_LABELS", "SCENE_TYPES", "SCENE_TYPE_LABELS"]

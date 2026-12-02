@@ -878,6 +878,8 @@ def video_prompt_parts(spec: Mapping[str, Any], shot_id: str) -> dict[str, Any]:
         "beats": _beats_block(shot, zh).strip(),
         "dialogue_block": dialogue_block,
         "lines": _dialogue_lines(spec, shot, zh=zh),
+        # 镜内开口秒（lines[].at）：台词手写在 motion 里的镜（dialogue_prompt 不是 auto）只补一句开口时间；没声明 = 空串
+        "line_timing": line_timing_clause(spec, shot, zh=zh),
         "offscreen": offscreen,
         "has_dialogue": has_dialogue,
         "camera": camera.strip(),
@@ -912,15 +914,105 @@ def _dialogue_lines(spec: Mapping[str, Any], shot: Mapping[str, Any], *, zh: boo
             continue
         who = str(line.get("who") or "").strip()
         member = cast.get(who) or {}
-        out.append({
+        entry = {
             "who": who,
             "name": str(member.get("name") or who),
             "text": text,
             "tone": str(line.get("tone") or "").strip(),
             "voice": str(member.get("voice") or voices.get(who) or "").strip(),
             "lang": "zh" if (key == "zh" or not line.get("en")) else "en",
-        })
+        }
+        at = line_open_seconds(line)
+        if at is not None:
+            entry["at"] = at   # 只在声明了才带这个键：没声明的镜，部件字典与以前逐键相同
+        out.append(entry)
     return out
+
+
+# 镜内开口秒（2026-12-02）：``lines[].at`` = 这句在本镜第几秒开口。思路参考开源项目 Easel 的配音排期（按字数估时、
+# 把每句的开口时刻写进提示词、声明只有列出的人开口），句子按本仓库各方言自己的写法重写。
+# 只对声明了 at 的镜生效：这些镜的台词段按「第 x 秒起，谁，逐字说什么」逐句写，并换掉那句固定的「开头 0.8 秒内开口」；
+# 没声明的镜一个字都不变（金丝雀守着）。写进提示词只是要求，模型守不守要看真实出片。
+def line_open_seconds(line: Any) -> float | None:
+    """台词行声明的镜内开口秒；没写、不是数、负数 = None（spec 校验另有把关，这里只求不崩）。"""
+
+    if not isinstance(line, Mapping):
+        return None
+    raw = line.get("at")
+    if raw is None or isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    value = float(raw)
+    if value != value or value in (float("inf"), float("-inf")) or value < 0:
+        return None
+    return value
+
+
+def shot_has_line_timing(shot: Mapping[str, Any]) -> bool:
+    """本镜有没有哪一句台词声明了开口秒。"""
+
+    return any(line_open_seconds(line) is not None for line in (shot.get("lines") or ()))
+
+
+def open_phrase(at: float, zh: bool, *, lead: bool = False, since: bool = False) -> str:
+    """开口时刻的写法：``第 1.5 秒`` / ``at 1.5 s``；第 0 秒写成「一开场」。``lead=True`` 用在句首（英文首字母大写），
+    ``since=True`` 中文写成「第 1.5 秒起」。"""
+
+    if zh:
+        return "一开场" if at == 0 else f"第 {at:g} 秒" + ("起" if since else "")
+    text = "at the very start" if at == 0 else f"at {at:g} s"
+    return text[0].upper() + text[1:] if lead else text
+
+
+def _speaker_names(lines: list[dict[str, Any]], zh: bool) -> str:
+    """开口的人：按出现顺序去重后的名字，中文顿号、英文逗号加 and。"""
+
+    names = list(dict.fromkeys(str(l.get("name") or l.get("who") or "").strip() for l in lines))
+    names = [n for n in names if n]
+    if not names:
+        return "说话人" if zh else "the speaker"
+    if zh:
+        return "、".join(names)
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def timing_rule_sentence(lines: list[dict[str, Any]], zh: bool, *, names: str | None = None) -> str:
+    """声明了开口秒的镜用它换掉「开头 0.8 秒内开口」：每句在写明的那一秒开口、不抢话，开口的只有列出的人。不带句末标点。"""
+
+    who = names if names is not None else _speaker_names(lines, zh)
+    if zh:
+        return f"每句台词都在写明的那一秒开口，不提前、也不拖到镜尾；前一句说完后一句才开口，开口的只有{who}"
+    return ("Each line begins at its stated second - not earlier, and not pushed to the end of the shot; "
+            f"one line finishes before the next begins, and nobody but {who} speaks")
+
+
+def line_timing_clause(spec: Mapping[str, Any], shot: Mapping[str, Any], *, zh: bool) -> str:
+    """台词手写在 motion 里的镜（dialogue_prompt 不是 auto）声明了开口秒时补的一句：
+    「开口时间：第 1.5 秒，林夏开口说「…」；第 4 秒，周明开口说「…」。每句只说一遍……」。
+    auto 模式的开口秒写在台词段里（见 _auto_dialogue_block 与方言渲染），这里返回空串；没声明也是空串。"""
+
+    mode = str(shot.get("dialogue_prompt") or spec.get("dialogue_prompt") or "").strip().lower()
+    lines = [l for l in (shot.get("lines") or ()) if isinstance(l, Mapping)]
+    if mode == "auto" or not any(line_open_seconds(l) is not None for l in lines):
+        return ""
+    cast = spec.get("cast") or {}
+    key = "zh" if zh else ("en" if any("en" in l for l in lines) else "zh")
+    timed: list[dict[str, Any]] = []
+    for line in lines:
+        at = line_open_seconds(line)
+        text = str(line.get(key) or line.get("zh") or line.get("en") or "").strip()
+        if at is None or not text:
+            continue
+        who = str(line.get("who") or "").strip()
+        member = cast.get(who) or {}
+        timed.append({"at": at, "text": text, "name": str((member.get("name") if isinstance(member, Mapping) else "") or who)})
+    if not timed:
+        return ""
+    if zh:
+        items = "；".join(f"{open_phrase(l['at'], True)}，{l['name'] or '说话人'}开口说「{l['text']}」" for l in timed)
+        return f"开口时间：{items}。每句只说一遍，在写明的那一秒开口，不提前、也不拖到镜尾。"
+    items = "; ".join(f"{open_phrase(l['at'], False)}, {l['name'] or 'the speaker'} starts saying \"{l['text']}\"" for l in timed)
+    return (f"Line timing: {items}. Each line is spoken once, beginning at its stated second - "
+            "not earlier, and not pushed to the end of the shot.")
 
 
 def compile_video_prompt(spec: Mapping[str, Any], shot_id: str) -> str:
@@ -939,6 +1031,7 @@ def compile_video_prompt(spec: Mapping[str, Any], shot_id: str) -> str:
         + (" " + parts["beats"] if parts["beats"] else "")
         + (" " + parts["mover"] if parts.get("mover") else "")
         + parts["dialogue_block"]
+        + (" " + parts["line_timing"] if parts.get("line_timing") else "")
         + (" " + parts["camera"] if parts["camera"] else "")
         + parts["sfx_line"]
         + (" " + parts["locks"] if parts["locks"] else "")
@@ -975,6 +1068,8 @@ def _auto_dialogue_block(
     pairs = [(t, tone) for t, tone in pairs if t]
     texts = [t for t, _ in pairs]
     offscreen = speech_mode in {"narration", "offscreen_narration"}
+    if any(line_open_seconds(l) is not None for l in lines):
+        return _timed_dialogue_block(_dialogue_lines(spec, shot, zh=zh), offscreen=offscreen, zh=zh)
     if zh:
         quoted = "，然后：".join(f"「{t}」" + (f"（{tone}）" if tone else "") for t, tone in pairs)
         speaker = f"画外的{name}（不在画面里）" if offscreen else name
@@ -991,6 +1086,42 @@ def _auto_dialogue_block(
             " Every word is articulated clearly at normal volume or louder - no mumbling, no swallowed syllables."
             " Those are the ONLY words spoken in the shot - no other dialogue, no narration, no music, no background chatter."
             " The first line must BEGIN within the first 0.8 second.")
+
+
+def _timed_dialogue_block(lines: list[dict[str, Any]], *, offscreen: bool, zh: bool) -> str:
+    """通用方言里声明了开口秒的台词段：逐句「第 x 秒起，谁用普通话逐字说：「…」」，每句用自己的说话人；
+    没声明开口秒的句子不带时刻、按顺序接在后面。清晰度与「只有这几句话」两句照旧，末句换成开口时刻的规矩。"""
+
+    if not lines:
+        return ""
+    voiced: set[str] = set()
+    items: list[str] = []
+    for index, line in enumerate(lines):
+        name = line["name"] or ("说话人" if zh else "the speaker")
+        at = line.get("at")
+        tone = line["tone"]
+        voice = "" if line["who"] in voiced else line["voice"]   # 声线每个人只交代一次
+        voiced.add(line["who"])
+        if zh:
+            speaker = f"画外的{name}（不在画面里）" if offscreen else name
+            when = f"{open_phrase(at, True, since=True)}，" if at is not None else ("紧接着，" if index else "")
+            lang = "普通话" if line["lang"] == "zh" else "英文"
+            items.append(f"{when}{speaker}用{lang}逐字说：「{line['text']}」" + (f"（{tone}）" if tone else "") + (f"——{voice}" if voice else ""))
+        else:
+            speaker = f"{name} (off-camera, not in frame)" if offscreen else name
+            when = f"{open_phrase(at, False)}, " if at is not None else ("right after, " if index else "")
+            items.append(f'{when}{speaker} says, word for word: "{line["text"]}"' + (f" ({tone})" if tone else "") + (f" - {voice}" if voice else ""))
+    rule = timing_rule_sentence(lines, zh)
+    if zh:
+        mouth = "" if offscreen else "嘴型与台词一致。"
+        return (f" 台词：{'；'.join(items)}。{mouth}"
+                "每个字都口齿清楚、发音标准、正常音量以上，不含糊、不吞字。"
+                f"本镜只有这几句话——没有其他对白、没有旁白、没有配乐、没有背景人声。{rule}。")
+    mouth = "" if offscreen else " Lip movement matches the words."
+    return (f" LINES: {'; '.join(items)}.{mouth}"
+            " Every word is articulated clearly at normal volume or louder - no mumbling, no swallowed syllables."
+            " Those are the ONLY words spoken in the shot - no other dialogue, no narration, no music, no background chatter."
+            f" {rule}.")
 
 
 def frame_request_data(spec: Mapping[str, Any], shot_id: str) -> dict[str, Any]:
@@ -1046,6 +1177,11 @@ __all__ = [
     "compile_negative_prompt",
     "compile_video_prompt",
     "video_prompt_parts",
+    "line_open_seconds",
+    "shot_has_line_timing",
+    "open_phrase",
+    "timing_rule_sentence",
+    "line_timing_clause",
     "shot_lock_surfaces",
     "lock_clause",
     "frame_reference_asset_ids",

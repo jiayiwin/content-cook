@@ -18,7 +18,8 @@
   },
   "cast": {
     "song": {"name": "宋晴", "voice": "清亮、语速偏慢的年轻女声", "asset": "asset-song", "block": "宋晴：低丸子头，燕麦色针织开衫，左手腕一块黑色细带手表。"},
-    "livingroom": {"block": "客厅·午后：一张原木矮茶几、一排靠墙的白色书架、一扇朝西的窗。"}
+    "livingroom": {"block": "客厅·午后：一张原木矮茶几、一排靠墙的白色书架、一扇朝西的窗。"},
+    "mo": {"name": "阿默", "voice": "低沉、语速平的年轻男声", "block": "阿默：灰色连帽卫衣，头发有点乱。"}
   },
   "shots": [
     {"id": "S1_JOLT", "dur": 6, "cast": ["livingroom", "song"], "shot": "第一人称，站在书架旁，中景", "art": "她侧身站在书架前，书架顶层边上放着一只白色马克杯。",
@@ -38,6 +39,9 @@
      "motion": "唯一动作：窗帘被风吹起，影子在茶几上轻轻晃了一下。", "camera_move": "pov_look_down", "sfx": "玄关传来换鞋的声音", "speech_mode": "offscreen_narration",
      "lines": [{"who": "song", "zh": "我出门了，钥匙在鞋柜上。", "tone": "随口、轻，口齿清楚"}]},
     {"id": "S5_SELFIE", "dur": 5, "cast": ["livingroom", "song"], "shot": "前置自拍，脸离镜头很近", "art": "她举着手机。",
-     "motion": "唯一动作：她对着镜头眨眼。", "camera_move": "hold_stare", "gaze": "camera", "sfx": "无", "lines": []}
+     "motion": "唯一动作：她对着镜头眨眼。", "camera_move": "hold_stare", "gaze": "camera", "sfx": "无", "lines": []},
+    {"id": "S6_TIMED", "dur": 8, "cast": ["livingroom", "song", "mo"], "shot": "第一人称转向沙发，两人中景", "art": "她站在茶几边，阿默陷在沙发里抬头看她。",
+     "motion": "唯一动作：她把书递过去，他接住。", "camera_move": "hold_stare", "sfx": "书页翻动一声",
+     "lines": [{"who": "song", "zh": "这本你先看。", "tone": "随口", "at": 1}, {"who": "mo", "zh": "行，看完还你。", "at": 4.5}]}
   ]
 }

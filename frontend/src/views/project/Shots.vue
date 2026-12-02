@@ -66,7 +66,7 @@ function fill(s) {
     Object.assign(form, {
       shot: s.shot, art: s.art, motion: s.motion, sfx: s.sfx, entry_state: s.entry_state, exit_state: s.exit_state, purpose: s.purpose || '', scene_type: s.scene_type || '',
       dur: s.dur, camera_move: s.camera_move || '', ref_frame: s.ref_frame || '', cast: [...(s.cast || [])],
-      lines: (s.lines || []).map(l => ({ who: l.who, zh: l.zh, tone: l.tone || '' })),
+      lines: (s.lines || []).map(l => ({ who: l.who, zh: l.zh, tone: l.tone || '', at: l.at ?? null })),
       readable_text: (s.readable_text || []).map(r => ({ surface: r.surface || '', text: r.text || '', language: r.language || 'zh', position: r.position || '' })),
       withhold: (s.withhold || []).map(w => ({ fact: w.fact || '', carrier: w.carrier || '', until: w.until || '' })),
       entry: boundaryOf(s.entry), exit: boundaryOf(s.exit), axis: axisOf(s.axis), boundary_change: s.boundary_change || '',
@@ -109,9 +109,25 @@ function axisPayload() {
 const index = computed(() => shots.value.findIndex(s => s.id === cur.value?.id))
 function go(i) { const s = shots.value[i]; if (s) router.push(`/drama/p/${store.projectId}/shots/${s.id}`) }
 
+// 镜内开口秒（lines[].at）：这句在本镜第几秒开口。留空 = 不指定（null 发给后端 = 清掉）；填了要在 0 和本镜时长之间、按台词顺序从早到晚
+function lineAt(l) { return l.at === '' || l.at === null || l.at === undefined || Number.isNaN(Number(l.at)) ? null : Number(l.at) }
+function lineTimingProblem() {
+  let prev = null
+  for (const l of form.lines || []) {
+    const at = lineAt(l)
+    if (at === null) continue
+    if (at < 0 || at >= Number(form.dur)) return t('开口秒要在 0 和本镜时长（{dur} 秒）之间', { dur: form.dur })
+    if (prev !== null && at < prev) return t('开口秒要按台词顺序从早到晚')
+    prev = at
+  }
+  return ''
+}
 async function save() {
   if (axisAnchors.value.length === 1) { status.value = t('轴线要选两个不同的锚点（或都留空）'); statusOk.value = false; return }
+  const timingProblem = lineTimingProblem()
+  if (timingProblem) { status.value = timingProblem; statusOk.value = false; return }
   const payload = { ...form, ref_frame: form.ref_frame || '', camera_move: form.camera_move || null,
+    lines: (form.lines || []).map(l => ({ ...l, at: lineAt(l) })),
     readable_text: (form.readable_text || []).filter(r => (r.surface || '').trim() || (r.text || '').trim()),   // 整行空白 = 没填，不发
     withhold: (form.withhold || []).filter(w => (w.fact || '').trim() || (w.carrier || '').trim()),
     entry: structured.value ? boundaryPayload(form.entry, true) : {}, exit: structured.value ? boundaryPayload(form.exit, false) : {},
@@ -127,7 +143,7 @@ async function save() {
     await refreshProject(); status.value = t('已保存'); statusOk.value = true
   } catch (e) { status.value = e.message; statusOk.value = false }
 }
-function addLine() { form.lines.push({ who: form.cast.map(castIdOf).find(c => cast.value.find(x => x.id === c)?.kind === 'character') || '', zh: '', tone: '' }) }
+function addLine() { form.lines.push({ who: form.cast.map(castIdOf).find(c => cast.value.find(x => x.id === c)?.kind === 'character') || '', zh: '', tone: '', at: null }) }
 function removeLine(i) { form.lines.splice(i, 1) }
 function addText() { (form.readable_text ||= []).push({ surface: '', text: '', language: 'zh', position: '' }) }
 function removeText(i) { form.readable_text.splice(i, 1) }
@@ -457,9 +473,11 @@ function asrClass(a) { return a.status === 'pass' || a.status === 'no_lines' ? '
               <td style="width:110px"><select v-model="l.who" :disabled="!canEdit"><option v-for="c in cast.filter(x => x.kind === 'character')" :key="c.id" :value="c.id">{{ c.name || c.id }}</option></select></td>
               <td><input v-model="l.zh" :disabled="!canEdit" :placeholder="$t('台词')" style="width:100%" />
                 <input v-model="l.tone" :disabled="!canEdit" :placeholder="$t('语气 / 音量 / 语速（例：认真、语速中等、音量正常、口齿清楚）')" style="width:100%;margin-top:4px;font-size:12px;color:var(--dim)" /></td>
+              <td style="width:84px"><input v-model="l.at" type="number" min="0" step="0.1" :disabled="!canEdit" :placeholder="$t('开口秒')" :title="$t('这句在本镜第几秒开口；留空 = 不指定')" style="width:76px" data-test="line-at" /></td>
               <td style="width:40px"><button v-if="canEdit" class="btn sm" @click="removeLine(i)">{{ $t('删') }}</button></td>
             </tr>
           </table>
+          <div v-if="form.lines?.length" class="hint small" data-test="line-at-hint">{{ $t('开口秒（可选）：这句在本镜第几秒开口，写了会进视频提示词，模型不一定守；留空 = 不指定。') }}</div>
           <button v-if="canEdit" class="btn sm" style="align-self:flex-start;margin-top:4px" @click="addLine">{{ $t('+ 加一句') }}</button>
         </div>
         <div class="field"><label>{{ $t('画面里必须可读的文字（观众要读的证据：手机屏、合同、榜单。不填 = 画面无文字）') }}</label>

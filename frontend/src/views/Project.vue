@@ -48,12 +48,13 @@ async function doNext() {
 }
 async function start() {
   // 先过模型能力表：实测过的组合下参数越界会被拦，可强制；文档级的只提醒
+  // 同一张确认框里还有台词时长硬门（check.dialogue）：台词确定装不下本镜时长的镜会被点名，默认拦下，可强制
   const check = await capabilityCheck()
   let force = false
-  if (check && check.issues?.length) {
+  if (check && (check.issues?.length || check.dialogue?.issues?.length)) {
     const go = await custom({ view: 'capability', check })
     if (!go) return
-    force = check.errors > 0
+    force = check.errors > 0 || (check.dialogue?.errors || 0) > 0
   } else {
     const ok = await confirm(
       t('开始制作？\n\n之后每一笔生成都会记账，可以逐镜重拍、随时合成。开始后改角色、镜头画面、台词这类会进提示词的内容，系统会预告哪些镜要重出，确认后保存为新版本（旁白、插卡、画面文字随时能改）。'),

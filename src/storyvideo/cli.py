@@ -46,6 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     prepare = commands.add_parser("prepare", help="validate and freeze an episode")
     prepare.add_argument("episode")
+    prepare.add_argument(
+        "--confirm-dialogue-overflow", action="store_true",
+        help="freeze even though some shots' lines cannot fit their duration "
+             "(by default a first freeze is blocked with exit code 3 and the shots are listed)",
+    )
     _common(prepare)
 
     preview = commands.add_parser(
@@ -212,7 +217,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "prepare":
             with StoryVideoRunner(args.project_root) as runner:
-                spec = runner.prepare(args.episode)
+                # 台词时长硬门：新的冻结上，台词确定装不下本镜时长的镜会拦下（退出码 3）；已经冻结的项目不受影响
+                spec = runner.prepare(args.episode, dialogue_gate=not args.confirm_dialogue_overflow)
                 result = runner.status(spec["spec_path"] or args.episode)
             # 参考图上限按「模型设置」里的生图来源查（跟网页详情页一个口径，ADP-09）；设置读不出来就不查上限
             from genkit import settings as settings_mod

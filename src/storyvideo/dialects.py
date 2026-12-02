@@ -11,6 +11,10 @@
 - ``seedance``：豆包 Seedance 的中文语法——对白 ``{角色用中文说："逐字台词"}``、音效 ``<声音>``、
   默认"整段视频不加字幕"。
 
+- 镜内开口秒（``lines[].at``，prompts.line_open_seconds）：声明了的句子在三种方言里都带上开口时刻——H3 写在主时间线
+  那一句的句首（``第 1.5 秒，林夏 (S1) …``），Seedance 写在 ``{}`` 对白块前面（``第 1.5 秒起，{林夏用中文说："…"}``），
+  并用「每句在写明的那一秒开口、开口的只有谁」换掉 / 补上原来的开口要求。没声明的镜一个字不变。
+
 选哪一种由 ``video_params.prompt_dialect`` 决定：``auto`` 按生效的视频模型判断；缺省（老项目）= ``generic``。
 参考：zenstory drama-skills 的 minimax-h3.md / seedance-2.0.md（2026-09-08 融合）。
 """
@@ -73,6 +77,24 @@ def _join(parts: list[str], sep: str) -> str:
     return sep.join(c for c in cleaned if c)
 
 
+def _has_timing(parts: Mapping[str, Any]) -> bool:
+    """本镜的结构化台词里有没有哪一句带了镜内开口秒（``at``）。"""
+
+    return any(line.get("at") is not None for line in parts.get("lines") or ())
+
+
+def _open_phrase(at: Any, zh: bool, *, lead: bool = False, since: bool = False) -> str:
+    from .prompts import open_phrase
+
+    return open_phrase(float(at), zh, lead=lead, since=since)
+
+
+def _timing_rule(lines: Any, zh: bool, *, names: str | None = None) -> str:
+    from .prompts import timing_rule_sentence
+
+    return timing_rule_sentence(list(lines), zh, names=names)
+
+
 def render_minimax_h3(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
     zh = bool(parts.get("zh"))
     ids = _speaker_ids(spec)
@@ -91,6 +113,8 @@ def render_minimax_h3(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
         picture.append(parts["beats"])
     if parts.get("mover"):
         picture.append(parts["mover"])   # 本镜什么在动
+    timed = _has_timing(parts)   # 有台词声明了镜内开口秒：逐句带时刻，并换掉「开头 0.8 秒内开口」
+    speakers: dict[str, None] = {}
     for line in parts.get("lines") or ():
         sid = ids.get(str(line.get("who") or ""), "S1")
         name = line.get("name") or line.get("who") or ("说话人" if zh else "the speaker")
@@ -100,11 +124,22 @@ def render_minimax_h3(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
             where = f"{name} ({sid}) 画外说话，不在画面里" if zh else f"{name} ({sid}) speaks off-camera, not in frame"
         else:
             where = f"{name} ({sid}) 对着画面里的对象开口，嘴型与台词一致" if zh else f"{name} ({sid}) speaks on camera, lips matching the words"
+        if line.get("at") is not None:
+            # 主时间线上的时刻写在句首：H3 的对白只按这条时间线出现（见 overall_soundscape 那一句）
+            where = (f"{_open_phrase(line['at'], True)}，{where}" if zh else f"{_open_phrase(line['at'], False, lead=True)}, {where}")
+        speakers.setdefault(f"{name} ({sid})", None)
         manner_part = (f"，{manner}" if zh else f", {manner}") if manner else ""
         picture.append(f"{where}{manner_part}：<d>[{lang_tag}] {line['text']}</d>" if zh else f"{where}{manner_part}: <d>[{lang_tag}] {line['text']}</d>")
-    if parts.get("lines"):
+    if parts.get("lines") and timed:
+        tags = list(speakers)
+        who = "、".join(tags) if zh else (tags[0] if len(tags) == 1 else ", ".join(tags[:-1]) + " and " + tags[-1])
+        picture.append(f"{_timing_rule(parts['lines'], True, names=who)}；每个字口齿清楚、正常音量以上；本镜只有这几句话" if zh
+                       else f"{_timing_rule(parts['lines'], False, names=who)}; every word is articulated clearly at normal volume or louder; these are the only words in the shot")
+    elif parts.get("lines"):
         picture.append("台词在开头 0.8 秒内开口，每个字口齿清楚、正常音量以上；本镜只有这几句话" if zh
                        else "The first line starts within 0.8 s; every word is articulated clearly at normal volume or louder; these are the only words in the shot")
+    if parts.get("line_timing"):
+        picture.append(parts["line_timing"])   # 台词手写在 motion 里的镜：只补开口时间那一句
     if parts.get("exit"):
         picture.append(("收尾：" if zh else "Ending: ") + parts["exit"])
     if parts.get("locks"):
@@ -156,16 +191,25 @@ def render_seedance(parts: Mapping[str, Any], spec: Mapping[str, Any]) -> str:
     for line in parts.get("lines") or ():
         name = line.get("name") or line.get("who") or ("说话人" if zh else "the speaker")
         manner = _join([str(line.get("tone") or ""), str(line.get("voice") or "")], "，" if zh else ", ")
+        # 镜内开口秒：时刻写在 {} 对白块前面，块里仍只有「谁用什么语言说什么」
+        at = line.get("at")
         if zh:
             who = f"画外的{name}" if parts.get("offscreen") else name
             lang = "中文" if line.get("lang", "zh") == "zh" else "英文"
-            out.append(f"{{{who}用{lang}说：\"{line['text']}\"}}" + (f"（{manner}）" if manner else ""))
+            when = f"{_open_phrase(at, True, since=True)}，" if at is not None else ""
+            out.append(f"{when}{{{who}用{lang}说：\"{line['text']}\"}}" + (f"（{manner}）" if manner else ""))
         else:
             who = f"{name} (off-camera)" if parts.get("offscreen") else name
-            out.append(f"{{{who} says in {'Chinese' if line.get('lang', 'zh') == 'zh' else 'English'}: \"{line['text']}\"}}" + (f" ({manner})" if manner else ""))
+            when = f"{_open_phrase(at, False, lead=True)}, " if at is not None else ""
+            out.append(f"{when}{{{who} says in {'Chinese' if line.get('lang', 'zh') == 'zh' else 'English'}: \"{line['text']}\"}}" + (f" ({manner})" if manner else ""))
     if parts.get("lines") and not parts.get("offscreen"):
         out.append("嘴型与台词一致，每个字口齿清楚、正常音量以上；本镜只有这几句话，没有其他对白和旁白" if zh
                    else "Lips match the words; every word is clear at normal volume or louder; these are the only words, no other dialogue or narration")
+    if parts.get("lines") and _has_timing(parts):
+        # Seedance 的写法里原本没有开口时刻的要求，声明了开口秒的镜在这里补一句（画外音的镜也补）
+        out.append(_timing_rule(parts["lines"], zh) + ("。" if zh else "."))
+    if parts.get("line_timing"):
+        out.append(parts["line_timing"])   # 台词手写在 motion 里的镜：只补开口时间那一句
     if parts.get("camera"):
         out.append(parts["camera"])
     if parts.get("sfx"):

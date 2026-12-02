@@ -939,6 +939,7 @@ def regenerate_shot(
         system_prompt, user_prompt, json_schema=SHOT_JSON_SCHEMA,
     )
     new_shot["id"] = shot_id  # 防止模型手滑改了 id，跟原镜次对不上
+    _without_model_line_timing([new_shot])   # 镜内开口秒只留给人手填，模型写的不收
     return new_shot, cost_usd, usage_tokens, backend
 
 
@@ -975,6 +976,17 @@ def _without_model_assets(cast: Any) -> Any:
                                       for vk, variant in variants.items()}
         out[key] = member
     return out
+
+
+def _without_model_line_timing(shots: Any) -> Any:
+    """模型起草的台词不带镜内开口秒（``lines[].at``）：起草提示词没让它填，它自己加的也不收——模型对「第几秒开口」
+    本来就控制不准，写一个拍脑袋的数进提示词只会更乱；这个字段留给人在镜头页手填。就地删、返回原对象。"""
+
+    for shot in shots if isinstance(shots, list) else ():
+        for line in (shot.get("lines") or ()) if isinstance(shot, dict) and isinstance(shot.get("lines"), list) else ():
+            if isinstance(line, dict):
+                line.pop("at", None)
+    return shots
 
 
 def assemble_spec(
@@ -1037,7 +1049,7 @@ def assemble_spec(
         "video_params": video_params,
         "subtitle": dict(_DEFAULT_SUBTITLE),
         "cast": _without_model_assets(draft.get("cast") or {}),
-        "shots": draft.get("shots") or [],
+        "shots": _without_model_line_timing(draft.get("shots") or []),
     }
     if form_id:
         from .forms import apply_form_defaults

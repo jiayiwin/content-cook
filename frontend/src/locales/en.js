@@ -3,6 +3,7 @@ import core from './en.core.js'
 import settings from './en.settings.js'
 import shots from './en.shots.js'
 import post from './en.post.js'
+import dialogueContract from './en.dialogue-contract.js'
 
 // 同一个中文在多个分片里出现且译法不同时，以这里为准（最后合并，覆盖分片）
 const overrides = {
@@ -1612,4 +1613,4 @@ const overrides = {
   '「模型设置」里没有可用的配乐来源：内置来源不覆盖配乐，要装一个提供它的插件。装好之前不能生成，brief 和提示词照样能写。': 'There is no music source in Model settings: the built-in sources do not cover music, so install a plugin that provides one. Until then you cannot generate, but the brief and prompt still work.',
 }
 
-export const en = { ...core, ...settings, ...shots, ...post, ...overrides }
+export const en = { ...core, ...settings, ...shots, ...post, ...dialogueContract, ...overrides }

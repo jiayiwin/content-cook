@@ -1074,7 +1074,24 @@ def capability_check(episode_id: str) -> dict[str, Any]:
         "effective": resolve_dialect(spec, current),                 # 实际会用的
         "for_model": dialect_for_model(model),                       # 当前视频模型对应的官方语法
     }
+    # 台词时长硬门：跟上面的能力检查并排的另一张清单（不混进 issues——那张卡说的是「服务商会不会拒」）
+    out["dialogue"] = dialogue_gate_check(spec)
     return out
+
+
+DIALOGUE_GATE_MESSAGE = "有镜头的台词确定装不下本镜时长，开始制作前先拆镜、删词或加时长（或强制开始）"
+
+
+def dialogue_gate_check(spec: Mapping[str, Any]) -> dict[str, Any]:
+    """生成前的台词时长硬门：``{"errors": n, "issues": [...]}``，条目形状与能力检查的 issues 相同（level / role / shots / message）。
+
+    判据在 ``storyvideo.preview.dialogue_gate``：只点名确定装不下的镜。只在**新的冻结**上拦——已经开始制作的项目
+    （冻结快照在，或账本里有 run）返回空清单，老项目不受影响；它们的台词超长仍在问题卡的「装不下」告警里看得到。只读，不花钱。"""
+
+    from storyvideo.preview import dialogue_gate
+
+    issues = [] if is_locked(spec["output_root"]) else dialogue_gate(spec)
+    return {"errors": len(issues), "issues": issues}
 
 
 def _reference_cap_issues(spec: Mapping[str, Any], image_caps: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -1289,6 +1306,9 @@ def prepare_storyvideo_episode(episode_id: str, force: bool = False) -> dict[str
 
     开始制作前先过一遍模型能力表：实测过的组合下参数越界（比如 Seedance 2.0 给了 20 秒的镜）
     直接拦住（409 + 问题列表），``force=true`` 可以硬过——文档级的记录只提醒不拦。
+
+    同一道闸里还有台词时长硬门（``dialogue_gate_check``）：某镜的台词按最宽的算法也装不下本镜时长时同样 409，
+    ``check.dialogue.issues`` 点名是哪几镜、各超多少秒；``force=true`` 一并放行。已经开始制作的项目不拦。
     """
     if not force:
         try:
@@ -1297,6 +1317,8 @@ def prepare_storyvideo_episode(episode_id: str, force: bool = False) -> dict[str
             issues = {"errors": 0, "issues": []}
         if issues.get("errors"):
             raise HTTPException(409, {"message": "模型能力检查没通过，开始制作前先改参数（或强制开始）", "check": issues})
+        if (issues.get("dialogue") or {}).get("errors"):
+            raise HTTPException(409, {"message": DIALOGUE_GATE_MESSAGE, "check": issues})
     try:
         with StoryVideoRunner(str(PROJECT_ROOT)) as runner:
             spec = runner.prepare(episode_id)

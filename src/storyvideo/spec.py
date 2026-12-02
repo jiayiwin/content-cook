@@ -347,6 +347,27 @@ def _normalize_lines(
                 _check_speaker(_nonempty_text(line["who"], f"{label}.who"), f"{label}.who", cast)
             lines.append(line)
 
+        # 镜内开口秒（2026-12-02）：lines[].at = 这句在本镜第几秒开口。可选；null / 空串等于没写。
+        # 非负、小于本镜时长；同一镜里声明了的各句按台词顺序不倒序（重叠、装不下、被剪辑入出点截掉交给 lint 提醒）。
+        previous_at: float | None = None
+        for index, line in enumerate(lines):
+            if "at" not in line:
+                continue
+            label = f"shot {shot_id}.lines[{index}]"
+            raw_at = line["at"]
+            if raw_at is None or (isinstance(raw_at, str) and not raw_at.strip()):
+                line.pop("at")
+                continue
+            if isinstance(raw_at, bool) or not isinstance(raw_at, (int, float)) or not math.isfinite(float(raw_at)):
+                raise SpecError(f"{label}.at must be a finite number of seconds (when this line starts inside the shot)")
+            at_value = round(float(raw_at), 2)
+            if at_value < 0 or at_value >= duration_seconds:
+                raise SpecError(f"{label}.at must be between 0 and dur ({duration_seconds:g}) seconds, dur excluded")
+            if previous_at is not None and at_value < previous_at:
+                raise SpecError(f"{label}.at ({at_value:g}) is earlier than the previous timed line ({previous_at:g}); keep lines in speaking order")
+            line["at"] = at_value
+            previous_at = at_value
+
         timed = [
             "subtitle_start_seconds" in line or "subtitle_end_seconds" in line
             for line in lines

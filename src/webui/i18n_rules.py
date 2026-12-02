@@ -417,6 +417,9 @@ EXACT: dict[str, str] = {
     "去「模型设置」把这个角色配好，再点「重提失败任务」": 'Configure this role in Model settings, then click "Resubmit failed jobs"',
     "被服务商限流": "Rate-limited by the provider",
     "等几十秒后点「重提失败任务」": 'Wait a few dozen seconds, then click "Resubmit failed jobs"',
+    # ---- 台词契约（dialogue-contract）：开始制作前的台词时长硬门（episodes.py 的 409）
+    "有镜头的台词确定装不下本镜时长，开始制作前先拆镜、删词或加时长（或强制开始）":
+        "Some shots' lines definitely cannot fit their duration; split the shot, cut words or add duration before starting production (or force start)",
 }
 
 
@@ -2641,6 +2644,61 @@ _RENDER_RULES: list[tuple[str, str]] = [
 ]
 
 
+# ---------------------------------------------------------------------------- 台词契约（dialogue-contract，2026-12-02）
+# storyvideo/lint.py 的 check_line_timing（镜内开口秒 lines[].at：超出本镜可用时长 / 两句撞在一起 / 被剪辑入出点截掉）
+# 和 storyvideo/preview.py 的 dialogue_gate（生成前的台词时长硬门，开始制作的确认框与生成确认框里点名）。
+# lint 告警在概览页拆成问题卡，所以用 _carded 展开成「整句 + 两半」；出点那两条的括号里是出点怎么算出来的，
+# 作者写了 cut_in / 没写（装配层自动掐头）两种说法各展开一份。
+_LINE_CUT_BASIS: list[tuple[str, str]] = [
+    (r"cut_in ([\d.]+) 秒 \+ use_seconds ([\d.]+) 秒", r"cut_in \1s + use_seconds \2s"),
+    (r"自动掐头后约第 ([\d.]+) 秒起 \+ use_seconds ([\d.]+) 秒", r"after the automatic head trim at about \1s + use_seconds \2s"),
+]
+_LINE_CUT_FIX = (r"把开口秒提前、加大 use_seconds，或让下一镜声明 audio_carry 把这句的声音带过去",
+                 r"start the line earlier, raise use_seconds, or declare audio_carry on the next shot to carry this line's sound over")
+
+
+def _dialogue_contract_rules() -> list[tuple[str, str]]:
+    rules: list[tuple[str, str]] = [
+        *_carded((r"台词第 (\d+) 句写的是第 ([\d.]+) 秒开口，按 ([\d.]+) 字/秒估要说到第 ([\d.]+) 秒，"
+                  r"超出本镜可用的 ([\d.]+) 秒（时长 ([\d.]+) 秒扣掉末尾反应 ([\d.]+) 秒）",
+                  r"line \1 is set to start at \2s; at \3 characters/s it runs until \4s, "
+                  r"past this shot's usable \5s (duration \6s minus \7s of tail reaction)"),
+                 (r"把这句的开口秒提前、删词，或给本镜加时长", r"start this line earlier, cut words, or lengthen the shot")),
+        *_carded((r"台词第 (\d+) 句写的是第 ([\d.]+) 秒开口，上一句按 ([\d.]+) 字/秒估要说到第 ([\d.]+) 秒，两句撞在一起",
+                  r"line \1 is set to start at \2s, but at \3 characters/s the previous line runs until \4s, so the two collide"),
+                 (r"把这句的开口秒推到第 ([\d.]+) 秒之后，或把上一句提前、删短",
+                  r"move this line's start to after \1s, or start the previous line earlier or shorten it")),
+        *_carded((r"台词第 (\d+) 句写的是第 ([\d.]+) 秒开口，本镜的剪辑入点 cut_in 是第 ([\d.]+) 秒，这句的开头在成片里被剪掉",
+                  r"line \1 is set to start at \2s, but this shot's edit in-point (cut_in) is \3s, so the start of the line is cut from the final film"),
+                 (r"把开口秒改到入点之后，或把 cut_in 提前", r"start the line after the in-point, or move cut_in earlier")),
+    ]
+    for basis_pat, basis_rep in _LINE_CUT_BASIS:
+        rules += _carded((rf"台词第 (\d+) 句写的是第 ([\d.]+) 秒开口，本镜片中只用到第 ([\d.]+) 秒（{basis_pat}），这句整句落在出点之后、成片里听不到",
+                          r"line \1 is set to start at \2s, but only up to \3s of this shot is used in the film ("
+                          + _shift(basis_rep, 3) + r"), so the whole line falls after the out-point and is never heard"),
+                         _LINE_CUT_FIX)
+        rules += _carded((rf"台词第 (\d+) 句写的是第 ([\d.]+) 秒开口、按 ([\d.]+) 字/秒估要说到第 ([\d.]+) 秒，"
+                          rf"本镜片中只用到第 ([\d.]+) 秒（{basis_pat}），这句说到一半就被出点截断",
+                          r"line \1 is set to start at \2s and at \3 characters/s runs until \4s, but only up to \5s of this shot is used in the film ("
+                          + _shift(basis_rep, 5) + r"), so the line is cut off mid-sentence at the out-point"),
+                         _LINE_CUT_FIX)
+    rules += [
+        # preview.dialogue_gate：「开始制作前的检查」确认框、生成确认框、命令行里点名的那一句
+        (r"^(\S+) 的台词按写明的开口秒排下来要说到第 ([\d.]+) 秒（正常语速 ([\d.]+) 字/秒），本镜只有 ([\d.]+) 秒，超出 ([\d.]+) 秒"
+         r"——生成出来台词会被截掉；把开口秒提前、拆成两镜，或把本镜时长加到 (\d+) 秒以上$",
+         r"\1: with the stated start times its lines run until \2s (normal pace, \3 characters/s), but the shot is only \4s — \5s over; "
+         r"the generated lines would be cut off. Start the lines earlier, split the shot, or lengthen it to \6s or more"),
+        (r"^(\S+) 的台词 (\d+) 字按正常语速（([\d.]+) 字/秒）从第 0 秒说起也要 ([\d.]+) 秒，本镜只有 ([\d.]+) 秒，超出 ([\d.]+) 秒"
+         r"——生成出来台词会被截掉；拆成两镜、删词，或把本镜时长加到 (\d+) 秒以上$",
+         r"\1: its \2 characters of dialogue need \4s at a normal pace (\3 characters/s) even when starting at 0s, but the shot is only \5s — \6s over; "
+         r"the generated lines would be cut off. Split the shot, cut words, or lengthen it to \7s or more"),
+    ]
+    return rules
+
+
+_DIALOGUE_CONTRACT_RULES = _dialogue_contract_rules()
+
+
 # 2026-09-23 发布前安全自查新增的文案（app.py 的来路 / 令牌拦截、episodes.py 删除与恢复、deps / humanize 的 404、
 # storyvideo/spec.py 的路径与 id、runtime.py 出片前检查、post.py / scripts.py 的插卡 id 与配乐、podcast/audio.py 混音）
 _SECURITY_REVIEW_RULES: list[tuple[str, str]] = [
@@ -3243,6 +3301,8 @@ PATTERNS: list[tuple[str, str]] = [
     *_SCREENPLAY_LINT_RULES,
     *_composed([("剧本没通过校验，没有保存", "The screenplay failed validation and was not saved")], _SCREENPLAY_SPEC_ERRORS),
     *[(f"^{pat}$", rep) for pat, rep in _SCREENPLAY_SPEC_ERRORS],
+    # ---- 台词契约（dialogue-contract）：镜内开口秒的 lint、生成前的台词时长硬门。整句全部带 ^$
+    *_DIALOGUE_CONTRACT_RULES,
     # ---- lint.py / continuity.py 告警（整句 + 问题卡两半）；episodes / project / scripts / export / post 的形状校验
     *_PAIRING_RULES,
     *_LINT_RULES,

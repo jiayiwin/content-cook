@@ -15,6 +15,8 @@ const jsonError = ref('')
 // 重拍处置弹窗（DESIGN §24）：缺陷 + 处置 + 原因；resolve 给 { defect, disposition, reason }
 const retakeForm = reactive({ defect: 'other', disposition: 'resubmit', reason: '' })
 const RETAKE_CONFIRM = { keep: '记为通过', post: '记为跳过（交后期）', edit: '记录，去改文字', resubmit: '记录并重新生成', model: '去多模型对比' }
+// 开始制作前的检查：能力表里有必拒的参数，或台词时长硬门点了名——两样任一都要「强制开始制作」
+const capabilityBlocked = computed(() => !!(modal.current?.check?.errors || modal.current?.check?.dialogue?.errors))
 const retakeSame = computed(() => Number(modal.current?.attempts?.same_request || 0))
 const retakeWarn = computed(() => modal.current?.view === 'retake' && retakeForm.disposition === 'resubmit' && retakeSame.value >= 2)
 // 保留（通过）可以不写原因；其他处置都要写清楚哪里不对
@@ -150,10 +152,15 @@ function estimateRows(m) {
         <div v-for="(i, k) in modal.current.check.issues" :key="k" class="small" :class="i.level === 'error' ? 'bad' : i.level === 'warn' ? 'warn' : 'hint'" style="margin:4px 0">
           {{ i.level === 'error' ? '✗' : i.level === 'warn' ? '⚠' : '·' }} {{ i.message }}
         </div>
-        <p class="hint" style="margin-top:8px">{{ modal.current.check.errors ? t('标 ✗ 的是实测过的模型组合下必定被拒的参数，建议先改；也可以强制开始。') : t('没有会被拒的参数；标 ⚠ 的按文档判断，实际以服务商为准。') }}</p>
+        <p v-if="modal.current.check.issues?.length" class="hint" style="margin-top:8px">{{ modal.current.check.errors ? t('标 ✗ 的是实测过的模型组合下必定被拒的参数，建议先改；也可以强制开始。') : t('没有会被拒的参数；标 ⚠ 的按文档判断，实际以服务商为准。') }}</p>
+        <!-- 台词时长硬门：台词确定装不下本镜时长的镜（后端只在第一次开始制作时给） -->
+        <template v-if="modal.current.check.dialogue?.issues?.length">
+          <div v-for="(i, k) in modal.current.check.dialogue.issues" :key="`d${k}`" class="small bad" style="margin:4px 0" data-test="dialogue-gate-issue">✗ {{ i.message }}</div>
+          <p class="hint" style="margin-top:8px" data-test="dialogue-gate-hint">{{ t('这 {n} 镜的台词按正常语速、不留开口等待和反应也说不完，生成出来会被截——钱花了才看得见。建议先拆镜、删词或加时长；也可以强制开始。', { n: modal.current.check.dialogue.issues.length }) }}</p>
+        </template>
         <div class="actions">
           <button class="btn" @click="modal.current.resolve(false)">{{ t('先去改') }}</button>
-          <button class="btn" :class="modal.current.check.errors ? 'danger' : 'primary'" @click="modal.current.resolve(true)">{{ modal.current.check.errors ? t('强制开始制作') : t('开始制作') }}</button>
+          <button class="btn" :class="capabilityBlocked ? 'danger' : 'primary'" data-test="capability-go" @click="modal.current.resolve(true)">{{ capabilityBlocked ? t('强制开始制作') : t('开始制作') }}</button>
         </div>
       </template>
       <template v-else-if="modal.current.view === 'estimate'">
@@ -165,6 +172,10 @@ function estimateRows(m) {
         <template v-else>
           <p>{{ t('本次会发起') }} <b>{{ modal.current.estimate.pending_count }}</b> {{ modal.current.through === 'frames' ? t('次生图请求，已有产物跳过') : t('次视频生成请求，已有产物跳过') }} <b>{{ modal.current.estimate.already_have_count }}</b> {{ t('个。') }}</p>
           <p v-if="modal.current.estimate.missing_upstream_frames?.length" class="bad small">{{ t('⚠ 这些镜还没有首帧，视频会卡住：{list}', { list: modal.current.estimate.missing_upstream_frames.join('、') }) }}</p>
+          <div v-if="modal.current.estimate.dialogue_overflow?.length" class="bad small" data-test="estimate-dialogue-overflow">
+            <div>{{ t('⚠ 这 {n} 镜的台词确定装不下本镜时长，生成出来会被截：', { n: modal.current.estimate.dialogue_overflow.length }) }}</div>
+            <div v-for="o in modal.current.estimate.dialogue_overflow" :key="o.shot_id" style="margin:2px 0">· {{ o.message }}</div>
+          </div>
           <p v-if="modal.current.estimate.tail_pending?.length" class="hint small">{{ t('这些镜在等源镜的视频过检后抽尾帧，这一轮不提交，下一轮自动接上：{list}', { list: modal.current.estimate.tail_pending.map(x => `${x.shot_id}←${x.source}`).join('、') }) }}</p>
           <table class="tbl"><tbody>
             <tr v-for="r in estimateRows(modal.current)" :key="r.id">
@@ -181,7 +192,7 @@ function estimateRows(m) {
         <div class="actions">
           <button class="btn" @click="modal.current.resolve(false)">{{ t('取消') }}</button>
           <button class="btn" :class="modal.current.through === 'final' ? 'primary' : 'spend'" @click="modal.current.resolve(true)">
-            {{ modal.current.through === 'final' ? t('开始合成') : t('确认生成，开始花钱') }}
+            {{ modal.current.through === 'final' ? t('开始合成') : modal.current.estimate?.dialogue_overflow?.length ? t('台词会被截，仍然生成') : t('确认生成，开始花钱') }}
           </button>
         </div>
       </template>

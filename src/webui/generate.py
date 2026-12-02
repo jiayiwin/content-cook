@@ -270,6 +270,14 @@ def estimate_plan(
     from genkit.local import free_cost_note, role_local
 
     local = role_local("image" if through == "frames" else "video")
+    # 台词时长硬门的同一份清单（preview.dialogue_gate），只留这一批真的要提交的镜：确认框在花钱之前点名
+    # 「这几镜的台词确定装不下」。这里只点名、不拦——拦在「开始制作」那一步，已经冻结的项目照常能生成。不进 plan_token。
+    from storyvideo.preview import dialogue_gate
+
+    dialogue_overflow = [
+        {"shot_id": issue["shot_id"], "over_seconds": issue["over_seconds"], "message": issue["message"]}
+        for issue in dialogue_gate(spec) if issue["shot_id"] in pending
+    ]
     return {
         "through": through,
         "items": items,
@@ -283,6 +291,7 @@ def estimate_plan(
         # 明确失败的镜：runner.run() 不会自动重提它们，界面要停下轮询、显示原因、给「重提」入口
         "failed": [i["shot_id"] for i in items if i.get("failed")],
         "missing_upstream_frames": missing_frames,
+        "dialogue_overflow": dialogue_overflow,
         "plan_token": plan_token,
     }
 

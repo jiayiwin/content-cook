@@ -4,8 +4,10 @@
 编译器（prompts.py）+ 镜头库 + 风格尾句一起决定付费请求里的每个字。任何一处改动都可能悄悄改掉
 所有项目的提示词，而冻结 run 的 request_hash 一变就是「job already has different request metadata」。
 这里把一份固定的迷你 spec（覆盖：中文/英文、有台词/无台词、画外音、ref_frame、sudden 运镜、
-入口/出口状态、beats、表演锁、视觉风格）编译成黄金输出；形态卡（form_cards.json 的运动预算句与构图句）
-另外按「同一镜 × 每张卡 × 中英」各编一次视频提示词（``FORM_<卡 id>_<语言>``）。测试比对，改动必须是有意的。
+入口/出口状态、beats、表演锁、视觉风格、台词声明了镜内开口秒）编译成黄金输出；形态卡（form_cards.json 的运动预算句与构图句）
+另外按「同一镜 × 每张卡 × 中英」各编一次视频提示词（``FORM_<卡 id>_<语言>``）；声明了镜内开口秒的那一镜（``S6_TIMED``）
+再按「三种方言 × 中英 × 台词段自动生成 / 台词手写在 motion 里」各编一次（``TIMED_…`` / ``TIMED_manual_…``）。
+测试比对，改动必须是有意的。
 
 用法：
     python scripts/refresh_prompt_canary.py           # 只比对，打印差异
@@ -33,6 +35,8 @@ CANARY_DIR = ROOT / "tests" / "canary"
 SPEC_PATH = CANARY_DIR / "mini_spec.json"
 EXPECTED_PATH = CANARY_DIR / "expected_prompts.json"
 FORM_SHOT = "S3_LINE"          # 形态卡变体用哪一镜编（普通台词镜）
+TIMED_SHOT = "S6_TIMED"        # 台词声明了镜内开口秒（lines[].at）的那一镜
+TIMED_DIALECTS = ("generic", "minimax-h3", "seedance")
 
 
 def compile_all(spec: dict) -> dict[str, dict[str, str]]:
@@ -49,6 +53,14 @@ def compile_all(spec: dict) -> dict[str, dict[str, str]]:
         for lang in ("zh", "en"):
             variant = {**spec, "form": card["id"], "prompt_language": lang}
             out[f"FORM_{card['id']}_{lang}"] = {"video": compile_video_prompt(variant, FORM_SHOT)}
+    # 镜内开口秒只进视频提示词：三种方言各有自己的写法，台词手写在 motion 里的镜（dialogue_prompt 不是 auto）只补一句开口时间
+    if any(shot["id"] == TIMED_SHOT for shot in spec["shots"]):
+        for dialect in TIMED_DIALECTS:
+            for lang in ("zh", "en"):
+                for label, mode in (("", "auto"), ("manual_", "")):
+                    variant = {**spec, "prompt_language": lang, "dialogue_prompt": mode,
+                               "video_params": {**(spec.get("video_params") or {}), "prompt_dialect": dialect}}
+                    out[f"TIMED_{label}{dialect}_{lang}"] = {"video": compile_video_prompt(variant, TIMED_SHOT)}
     return out
 
 

@@ -578,11 +578,16 @@ class StoryVideoRunner:
         episode: str | Path,
         *,
         allow_legacy_artifacts: bool = False,
+        dialogue_gate: bool = False,
     ) -> dict[str, Any]:
+        """``dialogue_gate=True``：这次如果是**新的冻结**（账本里还没有这个 run），先过台词时长硬门——有镜的台词
+        确定装不下本镜时长就抛 :class:`StoryVideoBlocked`、什么都不写。已经冻结过的项目不受影响；默认不开，
+        ``run`` / 重拍 / 新版本这些内部调用照旧。命令行 ``storyvideo prepare`` 开着它，``--confirm-dialogue-overflow`` 关掉。"""
+
         spec = load_spec(episode, project_root=self.project_root)
         with production_output_lock(spec["output_root"]):
             return self._prepare_unlocked(
-                spec, allow_legacy_artifacts=allow_legacy_artifacts
+                spec, allow_legacy_artifacts=allow_legacy_artifacts, dialogue_gate=dialogue_gate
             )
 
     def _prepare_unlocked(
@@ -590,6 +595,7 @@ class StoryVideoRunner:
         spec: Mapping[str, Any],
         *,
         allow_legacy_artifacts: bool,
+        dialogue_gate: bool = False,
     ) -> dict[str, Any]:
         run_id = self._run_id(spec)
         paths = self._paths(spec)
@@ -620,6 +626,17 @@ class StoryVideoRunner:
                     "legacy artifacts exist without durable StoryVideo state; "
                     "run storyvideo import-legacy explicitly before using the new runner"
                 )
+            if dialogue_gate:
+                # 生成前的时长硬门：只在新的冻结上拦，只拦确定装不下的镜（判据见 preview.dialogue_gate）
+                from .preview import dialogue_gate as _dialogue_gate
+
+                blocked = _dialogue_gate(spec)
+                if blocked:
+                    raise StoryVideoBlocked(
+                        f"台词时长检查没通过，{len(blocked)} 镜的台词确定装不下本镜时长，没有开始制作：\n"
+                        + "\n".join(f"- {issue['message']}" for issue in blocked)
+                        + "\n改完再 prepare；确认就按现在的台词生成，加 --confirm-dialogue-overflow"
+                    )
             atomic_write_json(paths["snapshot"], source)
         elif not paths["snapshot"].is_file():
             # 账本里有 run、冻结快照却不在：不是有人改了快照，是整个输出目录被搬走/删掉了（归档没清账本、

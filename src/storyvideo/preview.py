@@ -10,12 +10,15 @@ spec **之前**随便跑、随便改剧本再跑。跟 ``prepare`` 共用同一�
 
 from __future__ import annotations
 
+import math
+import re
 from typing import Any, Mapping, Sequence
 
 from .prompts import (
     compile_negative_prompt,
     compile_video_prompt,
     frame_request_data,
+    line_open_seconds,
     validate_camera_usage,
     video_request_data,
 )
@@ -27,6 +30,7 @@ TAIL_SECONDS = 0.5              # 说完后的反应落点
 DEFAULT_TOLERANCE = 0.35  # 全集实算语音允许比声明总时长多出最多 35%
 TALKING_RATIO_MAX = 0.85  # 整集里有人在画面里说话的镜占比到这里就提醒：没有无台词镜
 TALKING_MIN_SHOTS = 6     # 太短的片段不判
+_HAN = re.compile(r"[一-鿿]")
 
 
 def _dialogue_chars(shot: Mapping[str, Any]) -> int:
@@ -64,6 +68,91 @@ def shot_duration_budget(shot: Mapping[str, Any]) -> dict[str, Any]:
         "tight": tight,
         "slack_ratio": round(slack, 2),
     }
+
+
+def dialogue_schedule(
+    shot: Mapping[str, Any], *, lead_seconds: float = HEAD_SECONDS, chinese_only: bool = False,
+) -> list[dict[str, Any]]:
+    """逐句排一遍开口与说完的时刻（估算）：``[{index, at, start, end, chars, text}]``，index 从 1 起。
+
+    声明了镜内开口秒（``lines[].at``）的句子从那一秒起；没声明的接在前面说完之后，第一句从 ``lead_seconds`` 起
+    （默认就是提示词里要求的开头 0.8 秒）。估时和 :func:`shot_duration_budget` 是同一套：字数 ÷ ``CHARS_PER_SECOND``，
+    不另造字速。``chinese_only=True`` 时不含汉字的句子按 0 秒算——字速是按中文定标的，纯英文一句话的字符数是词数的
+    五六倍，拿来硬拦会冤枉人（生成前硬门用这个口径）。"""
+
+    rows: list[dict[str, Any]] = []
+    cursor = float(lead_seconds)
+    index = 0
+    for line in shot.get("lines") or ():
+        if not isinstance(line, Mapping):
+            continue
+        index += 1
+        text = str(line.get("zh") or line.get("en") or "")
+        chars = len(text)
+        counted = chars if (not chinese_only or _HAN.search(text)) else 0
+        at = line_open_seconds(line)
+        start = at if at is not None else cursor
+        end = start + counted / CHARS_PER_SECOND
+        rows.append({"index": index, "at": at, "start": round(start, 2), "end": round(end, 2), "chars": chars, "text": text})
+        cursor = max(cursor, end)
+    return rows
+
+
+# ---- 生成前的时长硬门（2026-12-02；思路参考开源项目 Easel 的配音排期：按字数估时，超出片段时长就不让进生成）----
+# 「偏紧」「装不下」两档告警只提醒、不拦生成，台词被截要等花了钱才看得见。这里只点名**确定装不下**的镜，
+# 在「开始制作」那一刻拦下（可以带确认强行开始）。判据比两档告警都保守，照最宽的算：
+#   · 语速取估算的快端 ``CHARS_PER_SECOND``（告警里「偏紧」用的是慢端）；
+#   · 不扣开口前的等待，也不扣说完后的反应——假设第 0 秒就开口、说到最后一帧（「装不下」告警要扣掉这 1.3 秒）；
+#   · 声明了开口秒的句子按声明的时刻起算（那是作者自己定的，不能再往前挪）；
+#   · 说的不是中文的镜不判（字速表按中文定标）。
+# 这样还说不完，就是界面上那行「台词 ≈X 秒 / 声明 D 秒」里 X 已经大过 D——生成出来台词一定被截或赶到听不清。
+
+
+def _speaks_chinese(spec: Mapping[str, Any], shot: Mapping[str, Any]) -> bool:
+    """这一镜模型念的是不是中文台词：中文提示词项目念 zh；英文提示词项目里只要有一句带 en，念的就是英文。"""
+
+    if str(spec.get("prompt_language") or "en").strip().lower().startswith("zh"):
+        return True
+    return not any(isinstance(l, Mapping) and "en" in l for l in (shot.get("lines") or ()))
+
+
+def dialogue_gate(spec: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """台词确定装不下本镜时长的镜：``[{level, role, shots, shot_id, dur, needed_seconds, over_seconds, timed, message}]``。
+
+    形状跟模型能力检查的问题条目（``genkit.capabilities.check_spec`` 的 issues）一致，``level`` 恒为 ``error``、
+    ``role`` 恒为 ``dialogue``，界面和命令行按同一套「拦下—点名—可强制」的流程走。纯函数，不读磁盘。"""
+
+    issues: list[dict[str, Any]] = []
+    for shot in spec.get("shots", ()):
+        if not isinstance(shot, Mapping) or not _speaks_chinese(spec, shot):
+            continue
+        rows = [r for r in dialogue_schedule(shot, lead_seconds=0.0, chinese_only=True) if r["end"] > r["start"]]
+        if not rows:
+            continue
+        try:
+            dur = float(shot.get("dur") or 0)
+        except (TypeError, ValueError):
+            continue
+        needed = max(r["end"] for r in rows)
+        over = round(needed - dur, 2)
+        if dur <= 0 or over <= 0:
+            continue
+        shot_id = str(shot.get("id") or "")
+        timed = any(r["at"] is not None for r in rows)
+        chars = sum(r["chars"] for r in rows)
+        if timed:
+            longer = math.ceil(needed + TAIL_SECONDS)
+            message = (f"{shot_id} 的台词按写明的开口秒排下来要说到第 {needed:g} 秒（正常语速 {CHARS_PER_SECOND:g} 字/秒），"
+                       f"本镜只有 {dur:g} 秒，超出 {over:g} 秒——生成出来台词会被截掉；"
+                       f"把开口秒提前、拆成两镜，或把本镜时长加到 {longer} 秒以上")
+        else:
+            longer = math.ceil(needed + HEAD_SECONDS + TAIL_SECONDS)
+            message = (f"{shot_id} 的台词 {chars} 字按正常语速（{CHARS_PER_SECOND:g} 字/秒）从第 0 秒说起也要 {needed:g} 秒，"
+                       f"本镜只有 {dur:g} 秒，超出 {over:g} 秒——生成出来台词会被截掉；"
+                       f"拆成两镜、删词，或把本镜时长加到 {longer} 秒以上")
+        issues.append({"level": "error", "role": "dialogue", "shots": [shot_id], "shot_id": shot_id, "dur": dur,
+                       "needed_seconds": round(needed, 2), "over_seconds": over, "timed": timed, "message": message})
+    return issues
 
 
 def check_duration_budget(
@@ -239,6 +328,8 @@ def render_preview(
 __all__ = [
     "CHARS_PER_SECOND",
     "check_duration_budget",
+    "dialogue_gate",
+    "dialogue_schedule",
     "render_preview",
     "render_shot_preview",
     "shot_duration_budget",

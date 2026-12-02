@@ -503,6 +503,7 @@ def shot_detail(
                 "who": line.get("who", ""),
                 "zh": line.get("zh") or line.get("en") or "",
                 "tone": line.get("tone") or "",
+                "at": line.get("at"),   # 镜内开口秒；没写 = null
                 "subtitle_start_seconds": line.get("subtitle_start_seconds"),
                 "subtitle_end_seconds": line.get("subtitle_end_seconds"),
             }
@@ -729,7 +730,7 @@ def merge_shot_edit(
     草稿逐镜编辑（``routers/scripts.py``）背后是同一个合并
     规则，抽成共享函数，不让两处各写一遍、以后改一处忘了改另一处。
 
-    按下标跟原台词合并，只覆盖界面实际展示/编辑过的字段（who/zh/timing）。
+    按下标跟原台词合并，只覆盖界面实际展示/编辑过的字段（who/zh/tone/at/timing）。
     界面只显示中文，不merge会把双语项目的 en 字段静默冲掉——之前直接整体
     替换时踩过：一份要求 en+zh 都在的 spec，保存后 en 消失导致校验直接拒绝，
     但如果校验规则恰好只要求 zh，这个丢失不会报错，会真的丢数据。
@@ -746,6 +747,17 @@ def merge_shot_edit(
                     base["tone"] = str(incoming["tone"]).strip()
                 else:
                     base.pop("tone", None)
+            if "at" in incoming:  # 镜内开口秒；null / 空串 = 清掉。数字形状的字符串顺手转成数，其余交给 spec 校验去拒
+                raw_at = incoming.get("at")
+                if isinstance(raw_at, str):
+                    try:
+                        raw_at = float(raw_at) if raw_at.strip() else None
+                    except ValueError:
+                        pass
+                if raw_at is None:
+                    base.pop("at", None)
+                else:
+                    base["at"] = raw_at
             if incoming.get("subtitle_start_seconds") is not None:
                 base["subtitle_start_seconds"] = incoming["subtitle_start_seconds"]
             if incoming.get("subtitle_end_seconds") is not None:
