@@ -618,6 +618,8 @@ def _deliverable_path(spec) -> tuple[Path, str]:
 def episode_detail(
     spec: dict[str, Any], *, editable: bool, pipeline: str = "storyvideo"
 ) -> dict[str, Any]:
+    from .production import summary as production_summary
+    archive = production_summary(spec, PROJECT_ROOT) if pipeline == 'storyvideo' else None
     freeze = freeze_state(spec)
     locked = bool(freeze["locked"])
     warnings = check_duration_budget(spec) + validate_camera_usage(spec) + check_dialogue_clarity(spec) + check_continuity_rules(spec)
@@ -691,11 +693,14 @@ def episode_detail(
         "title": spec.get("title_zh") or spec.get("title_en") or "",
         "logline": spec.get("logline") or "",
         "locked": locked,
-        "editable": editable and not locked,
+        "editable": editable and not locked and archive is None,
+        "production_archive": archive,
+        "delivery": dict(spec.get("delivery") or {}),
         # 冻结三方核对（账本 run / 快照 / 项目文件）：mismatch 非空时界面别再引导「开始制作 / 生成」
         "freeze": freeze,
         # 账本说开始过、输出目录却不在：锁定但没法继续，readonly_reason 说清为什么（路由层对旧格式另有一句，会覆盖）
-        "readonly_reason": FREEZE_MISMATCH_HINTS["snapshot_missing"] if freeze["mismatch"] == "snapshot_missing" else None,
+        "readonly_reason": ('外部制作归档，可查看完整过程与成片' if archive is not None else
+                            FREEZE_MISMATCH_HINTS["snapshot_missing"] if freeze["mismatch"] == "snapshot_missing" else None),
         "camera_profile": spec.get("camera_profile") or "",
         # 剧本层（DESIGN §32）：项目页的「剧本」标签据此显示 ✓ 还是空状态
         "has_screenplay": screenplay_path(str(spec.get("id") or "")).is_file(),
@@ -767,6 +772,9 @@ def list_dir(directory: Path, pipeline: str, loader) -> list[dict[str, Any]]:
         entry["shot_count"] = len(spec.get("shots", ()))
         entry["locked"] = is_locked(output_root)
         entry["status"] = "ok"
+        if pipeline == 'storyvideo':
+            from .production import summary as production_summary
+            entry['production_archive'] = production_summary(spec, PROJECT_ROOT)
         if pipeline == "storyvideo":
             # 侧栏要能认出项目：标题、封面（第一张已生成的首帧）、两道进度（列表不做 QC 判断，只数文件）
             root = Path(output_root)

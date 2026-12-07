@@ -64,6 +64,7 @@ from .routers import post as post_router
 from .routers import poster as poster_router
 from .routers import project as project_router
 from .routers import publish as publish_router
+from .routers import production as production_router
 from .routers import recent as recent_router
 from .routers import revise as revise_router
 from .routers import script as script_router
@@ -182,6 +183,8 @@ async def local_token_guard(request: Request, call_next):
     if guarded and _from_other_origin(request, strict=bool(token)):
         return JSONResponse({"detail": _FOREIGN_DETAIL}, status_code=403)
     if not token:
+        if production_router.archive_mutation(request.method, path):
+            return JSONResponse({'detail': '这是已导入的制作归档，可查看素材、过程和成片；不会在归档上重新提交生成或修改制作记录。'}, status_code=409)
         return await call_next(request)
     cookie = _token_cookie_name(request)
     if path == "/" and _token_matches(request.query_params.get("token", ""), token):
@@ -195,6 +198,8 @@ async def local_token_guard(request: Request, call_next):
                 {"detail": "这个本地服务只接受从桌面窗口（或启动时打印的带 token 的地址）发起的请求。"},
                 status_code=401,
             )
+    if production_router.archive_mutation(request.method, path):
+        return JSONResponse({'detail': '这是已导入的制作归档，可查看素材、过程和成片；不会在归档上重新提交生成或修改制作记录。'}, status_code=409)
     return await call_next(request)
 
 
@@ -272,6 +277,7 @@ app.include_router(settings_router.router)
 app.include_router(system_router.router)
 app.include_router(post_router.router)
 app.include_router(project_router.router)
+app.include_router(production_router.router)
 app.include_router(voices_router.router)
 app.include_router(revise_router.router)
 app.include_router(assist_router.router)

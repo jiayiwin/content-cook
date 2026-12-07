@@ -15,6 +15,7 @@ import Screenplay from './views/project/Screenplay.vue'
 import Post from './views/project/Post.vue'
 import Final from './views/project/Final.vue'
 import Advanced from './views/project/Advanced.vue'
+import Production from './views/project/Production.vue'
 import PbHome from './views/picturebook/PbHome.vue'
 import PbNew from './views/picturebook/PbNew.vue'
 import Book from './views/picturebook/Book.vue'
@@ -130,6 +131,7 @@ export const routes = [
       { path: 'cast/:castId?', component: Cast },
       { path: 'screenplay', component: Screenplay },
       { path: 'shots/:shotId?', component: Shots },
+      { path: 'production', component: Production },
       { path: 'post', component: Post },
       { path: 'final', component: Final },
       { path: 'advanced', component: Advanced },

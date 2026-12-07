@@ -12,6 +12,11 @@ import { loadStyleCards, groupCards, cardName, styleCardById, cardAnchor } from 
 const d = computed(() => store.detail)
 const s = computed(() => store.summary)
 const mb = computed(() => d.value?.final_size_bytes ? (d.value.final_size_bytes / 1048576).toFixed(1) + ' MB' : '')
+const finalAspect = computed(() => {
+  const delivery = d.value?.delivery || {}
+  if (Number(delivery.width) > 0 && Number(delivery.height) > 0) return `${delivery.width} / ${delivery.height}`
+  return String(d.value?.video_params?.aspect_ratio || '9:16').replace(':', ' / ')
+})
 const gen = () => withBusy(() => runGenerate('final'))
 async function pass() { await withBusy(async () => { try { await review('final', 'pass', ['final']); toast(t('成片已通过')) } catch (e) { await notice(e.message) } }) }
 // 没有「成片重拍」按钮：runner 不收成片的重拍裁决（成片是拼出来的，要重的是镜次），以前这个按钮每次点都是 400。
@@ -133,7 +138,7 @@ watch(() => store.projectId, () => { loadPackages(); pTitle.value = ''; pSubtitl
           <div><b>{{ d.final_kind === 'post' ? $t('后期合成版') : $t('装配版') }}</b> <QcBadge :decision="d.final_qc_decision" /><div class="hint mono">{{ d.final_path }}{{ mb ? ' · ' + mb : '' }}</div></div>
           <a class="btn" :href="d.final_url" download style="text-decoration:none">{{ $t('下载 mp4') }}</a>
         </div>
-        <video :src="d.final_url" controls preload="metadata" style="width:100%;max-width:420px;aspect-ratio:9/16;background:#000;border-radius:var(--r-md);display:block"></video>
+        <video :src="d.final_url" controls preload="metadata" :style="{ aspectRatio: finalAspect }" style="width:100%;max-height:70vh;object-fit:contain;background:#000;border-radius:var(--r-md);display:block"></video>
         <div class="row" style="margin-top:10px">
           <button class="btn sm chop" :disabled="d.final_qc_decision === 'pass'" @click="pass">{{ $t('成片通过') }}</button>
           <button class="btn sm" :disabled="!!store.gen" @click="gen">{{ $t('重新合成装配版') }}</button>

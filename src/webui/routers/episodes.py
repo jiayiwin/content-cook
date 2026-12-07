@@ -428,7 +428,7 @@ def get_storyvideo_episode(episode_id: str) -> dict[str, Any]:
             "把文件搞乱——所以锁死只读，改台词请直接编辑源 JSON。"
         )
     # 按账本判断而不是按「锁定」：快照在、账本没有 run（从归档手动搬回来、账本行丢了）时也得导入一次才能继续
-    if not detail["freeze"]["run"] and has_unimported_legacy_artifacts(spec):
+    if detail.get('production_archive') is None and not detail["freeze"]["run"] and has_unimported_legacy_artifacts(spec):
         detail["needs_import_legacy"] = True
     return detail
 

@@ -47,6 +47,7 @@ Contracts for each module (fields, APIs, rules); all in Chinese.
 | [podcast-spec.md](podcast-spec.md) | AI podcast module / AI 播客模块 |
 | [scriptlab-spec.md](scriptlab-spec.md) | Script lab module / 剧本工作台模块 |
 | [topics-spec.md](topics-spec.md) | Topic picking module: trend sources, topic cards, scoring / 选题模块：热点来源、选题卡、打分 |
+| [production-archive.md](production-archive.md) | Read-only archive of a production made elsewhere: record format and file rules / 外部制作归档：只读回看、制作记录格式与文件规则 |
 | [local-models-spec.md](local-models-spec.md) | Local model support: scanning, adapters, ComfyUI workflow mapping / 本机模型支持：扫描、适配器、ComfyUI 工作流映射 |
 | [image-style-cards.md](image-style-cards.md) | Image style cards and image prompt dialects / 出图风格卡与图像方言 |
 | [prompt-patterns.md](prompt-patterns.md) | How to write prompts for long single-shot videos / 长单镜视频提示词的写法 |

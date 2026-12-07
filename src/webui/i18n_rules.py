@@ -605,6 +605,22 @@ EXACT: dict[str, str] = {
     "短剧": "Short drama",
     "单条视频": "Single clip",
     "都可以": "Either",
+    # ---- 外部制作归档（docs/production-archive.md）：production.py 的记录校验、routers/production.py 的 404、
+    #      app.py 对归档项目写操作的 409、详情的 readonly_reason、概览 next_step 的 label / hint
+    "制作记录的输出目录必须在当前数据目录内": "The production record's output directory must be inside the current data directory",
+    "制作记录文件超出项目输出目录": "The production record file is outside the project's output directory",
+    "制作记录文件过大": "The production record file is too large",
+    "制作记录文件无法读取，请检查 JSON 内容": "The production record file could not be read; check its JSON content",
+    "制作记录的 files 必须是文件登记表": "files in the production record must be a file registry",
+    "制作记录无法读取": "The production record could not be read",
+    "没有这个制作资料文件": "No such production file",
+    "这是已导入的制作归档，可查看素材、过程和成片；不会在归档上重新提交生成或修改制作记录。":
+        "This is an imported production archive: you can view its media, process and final film; "
+        "nothing is regenerated and the production record is not modified on an archive.",
+    "外部制作归档，可查看完整过程与成片": "External production archive; the full process and the final film are available to view",
+    "查看生产记录": "Explore production records",
+    "外部制作已导入，可回看分镜、生成版本、剪辑与成片":
+        "The external production has been imported; review its storyboard, generated versions, edit and final film",
 }
 
 
@@ -3338,6 +3354,16 @@ _TOPICS_FALLBACK_PATTERNS: list[tuple[str, str]] = [
 ]
 
 
+# 外部制作归档（webui/production.py）：记录校验里带字段名的几句。整句全部带 ^$；
+# 「格式不支持」那句以括号收尾、括号是文案的一部分，所以写成含括号的整句，不另写只匹配前半段的规则
+_PRODUCTION_RULES: list[tuple[str, str]] = [
+    (r"^制作记录格式不支持（需要 schema_version: (\d+)）$", r"Unsupported production record format (schema_version:  is required)"),
+    (r"^制作记录的 (\S+) 条目必须是对象$", r"entries of  in the production record must be objects"),
+    (r"^制作记录的 (\S+) 必须是列表$", r" in the production record must be a list"),
+    (r"^制作记录的 (\S+) 必须是对象$", r" in the production record must be an object"),
+]
+
+
 PATTERNS: list[tuple[str, str]] = [
     # ---- asr-timing：台词识别的时间与建议（全部整句锚定，放最前面不会误伤别的规则）
     *_ASR_TIMING_RULES,
@@ -3353,6 +3379,8 @@ PATTERNS: list[tuple[str, str]] = [
     *_FINAL_CHECK_RULES,
     # ---- 选题模块（docs/topics-spec.md）：整句全部带 ^$（见 _TOPICS_PATTERNS 上面的说明）
     *_TOPICS_PATTERNS,
+    # ---- 外部制作归档：整句全部带 ^$
+    *_PRODUCTION_RULES,
     # ---- 图片集引擎（DESIGN §40）：接口 / 出图 / 后处理 / 打包的人话 + 项目文件校验（带前缀的整句 + 单独）。
     #      整句规则全部带 ^$，排在最前面——只翻前缀的兜底（「示例没通过结构校验…：(.+)」）在下面，先命中就会把里层的中文留下
     *_SET_ROUTER_RULES,

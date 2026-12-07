@@ -603,6 +603,8 @@ def get_graph(episode_id: str) -> dict[str, Any]:
 
 
 def build_summary(episode_id: str, raw: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+    from ..production import summary as production_summary
+    archive = production_summary(spec, PROJECT_ROOT)
     output_root = Path(spec["output_root"])
     shots = [s for s in spec.get("shots", ()) if isinstance(s, dict)]
     ids = [str(s["id"]) for s in shots]
@@ -667,7 +669,9 @@ def build_summary(episode_id: str, raw: dict[str, Any], spec: dict[str, Any]) ->
     failed_ids = sorted({f["shot_id"] for f in failures})
     # 项目文件 / 账本 / 冻结快照对不上：下面每一种「下一步」都会被 runner 拦下（生成首帧、审片、合成全是 400），
     # 所以排在最前面，先把这件事说清楚。账本行丢了的那种有现成的出路（导入已有产物，不花钱），直接指过去
-    if freeze["mismatch"] == "ledger_missing":
+    if archive is not None:
+        nxt = {'key': 'production', 'label': '查看生产记录', 'hint': '外部制作已导入，可回看分镜、生成版本、剪辑与成片'}
+    elif freeze["mismatch"] == "ledger_missing":
         nxt = {"key": "import_legacy", "label": "导入已有产物", "hint": FREEZE_MISMATCH_HINTS["ledger_missing"]}
     elif freeze["mismatch"]:
         nxt = {"key": "freeze", "label": "处理版本冲突", "hint": FREEZE_MISMATCH_HINTS[freeze["mismatch"]]}
@@ -719,7 +723,8 @@ def build_summary(episode_id: str, raw: dict[str, Any], spec: dict[str, Any]) ->
         "genre": _genre_summary(raw.get("genre")),   # 题材卡（DESIGN §49）：{id, name} 或 None
         "locked": locked,
         "shots_total": len(ids),
-        "total_seconds": sum(float(s.get("dur") or 0) for s in shots),
+        "total_seconds": sum(float(s.get("use_seconds") or s.get("dur") or 0) for s in shots) if archive else sum(float(s.get("dur") or 0) for s in shots),
+        "production_archive": archive,
         "cast_count": sum(1 for m in (raw.get("cast") or {}).values() if isinstance(m, dict) and cast_kind(m) == "character"),
         "scene_count": sum(1 for m in (raw.get("cast") or {}).values() if isinstance(m, dict) and cast_kind(m) != "character"),
         "cover_url": (f"/api/episodes/storyvideo/{episode_id}/poster/file/{poster_entry['poster']}" if poster_entry

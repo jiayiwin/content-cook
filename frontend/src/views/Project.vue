@@ -5,6 +5,7 @@ import { store, loadProject, refreshProject, runGenerate, withBusy, capabilityCh
 import { post, ep } from '../api.js'
 import { confirm, notice, toast, custom } from '../ui.js'
 import { t } from '../i18n.js'
+import Production from './project/Production.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -12,6 +13,7 @@ watch(() => route.params.id, (id) => { if (id) loadProject(id).catch(e => notice
 
 const d = computed(() => store.detail)
 const s = computed(() => store.summary)
+const archive = computed(() => d.value?.production_archive != null)
 const chars = computed(() => (store.cast || []).filter(c => c.kind === 'character').length)
 const scenes = computed(() => (store.cast || []).filter(c => c.kind !== 'character').length)
 const postCount = computed(() => {
@@ -22,6 +24,7 @@ const curShot = computed(() => route.params.shotId || null)
 
 // 顶部主按钮：永远指向 summary.next_step
 async function doNext() {
+  if (archive.value) return
   const n = s.value?.next_step; if (!n) return
   const id = store.projectId
   switch (n.key) {
@@ -47,6 +50,7 @@ async function doNext() {
   }
 }
 async function start() {
+  if (archive.value) return
   // 先过模型能力表：实测过的组合下参数越界会被拦，可强制；文档级的只提醒
   // 同一张确认框里还有台词时长硬门（check.dialogue）：台词确定装不下本镜时长的镜会被点名，默认拦下，可强制
   const check = await capabilityCheck()
@@ -77,38 +81,48 @@ async function start() {
     <nav class="ws-nav">
       <div class="head">
         <h2>{{ d.title || d.id }}</h2>
-        <div class="id">{{ d.id }} · {{ d.locked ? t('制作中') : t('草稿') }}</div>
+        <div class="id">{{ d.id }} · {{ archive ? t('制作归档') : d.locked ? t('制作中') : t('草稿') }}</div>
       </div>
       <router-link class="nav" :to="`/drama/p/${d.id}/overview`">{{ t('概览') }}</router-link>
       <router-link class="nav" :to="`/drama/p/${d.id}/cast`">{{ t('角色与场景') }} <span class="n">{{ chars }}+{{ scenes }}</span></router-link>
-      <router-link class="nav" :to="`/drama/p/${d.id}/screenplay`">{{ t('剧本') }} <span class="n">{{ d.has_screenplay ? '✓' : '' }}</span></router-link>
+      <router-link v-if="!archive" class="nav" :to="`/drama/p/${d.id}/screenplay`">{{ t('剧本') }} <span class="n">{{ d.has_screenplay ? '✓' : '' }}</span></router-link>
       <router-link class="nav" :to="`/drama/p/${d.id}/shots`">{{ t('镜头') }} <span class="n">{{ d.shots.length }}</span></router-link>
-      <router-link class="nav" :to="`/drama/p/${d.id}/post`">{{ t('旁白与插卡') }} <span class="n">{{ postCount }}</span></router-link>
+      <router-link class="nav" :to="`/drama/p/${d.id}/production`">{{ t('生产记录') }}</router-link>
+      <router-link v-if="!archive" class="nav" :to="`/drama/p/${d.id}/post`">{{ t('旁白与插卡') }} <span class="n">{{ postCount }}</span></router-link>
       <router-link class="nav" :to="`/drama/p/${d.id}/final`">{{ t('成片') }} <span class="n">{{ d.final_url ? '✓' : '' }}</span></router-link>
-      <router-link class="nav" :to="`/drama/p/${d.id}/advanced`">{{ t('高级') }}</router-link>
-      <div class="strip">
+      <router-link v-if="!archive" class="nav" :to="`/drama/p/${d.id}/advanced`">{{ t('高级') }}</router-link>
+      <div class="strip" :class="{ 'archive-strip': archive }">
         <router-link v-for="sh in d.shots" :key="sh.id" :to="`/drama/p/${d.id}/shots/${sh.id}`" :class="{ cur: sh.id === curShot }" :title="sh.id">
           <img v-if="sh.frame_url" :src="sh.frame_url" alt="" />
           <span class="lab">{{ sh.id }}</span>
-          <span v-if="sh.frame_url" class="d" :class="sh.frame_qc_decision || 'none'"></span>
+          <span v-if="sh.frame_url && !archive" class="d" :class="sh.frame_qc_decision || 'none'"></span>
         </router-link>
       </div>
     </nav>
     <div class="ws-main">
       <div class="ws-top">
-        <div class="prog" v-if="s">
+        <template v-if="archive">
+          <div class="prog" data-test="archive-project-status"><span>{{ t('镜头') }} <b>{{ d.production_archive.shot_count }}</b></span><span>{{ t('生成记录') }} <b>{{ d.production_archive.task_count }}</b></span><span>{{ t('补拍') }} <b>{{ d.production_archive.retake_count }}</b></span></div>
+          <div class="next"><span class="hint">{{ t('已导入制作过程与结果，只读回看') }}</span><router-link class="btn primary" :to="`/drama/p/${d.id}/final`" style="text-decoration:none">{{ t('查看成片') }}</router-link></div>
+        </template>
+        <div class="prog" v-else-if="s">
           <span>{{ t('首帧') }} <b>{{ s.frames.done }}/{{ s.frames.total }}</b></span>
           <span>{{ t('视频') }} <b>{{ s.videos.done }}/{{ s.videos.total }}</b></span>
           <span>{{ t('审片') }} <b>{{ s.frames.passed.length + s.videos.passed.length }}</b>{{ s.frames.retake.length + s.videos.retake.length ? t(' · 待重拍 {n}', { n: s.frames.retake.length + s.videos.retake.length }) : '' }}</span>
           <span>{{ t('成片') }} <b>{{ s.final.exists ? (s.final.kind === 'post' ? t('后期版') : t('装配版')) : '—' }}</b></span>
         </div>
-        <div class="next" v-if="s">
+        <div class="next" v-if="s && !archive">
           <span v-if="store.gen" class="status">{{ store.gen.text }}</span>
           <span v-else class="hint">{{ s.next_step.hint }}</span>
           <button class="btn" :class="['frames', 'videos'].includes(s.next_step.key) ? 'spend' : 'primary'" :disabled="!!store.gen || s.next_step.key === 'done'" @click="doNext">{{ s.next_step.label }}</button>
         </div>
       </div>
-      <router-view />
+      <Production v-if="archive" :key="d.id" />
+      <router-view v-else />
     </div>
   </div>
 </template>
+
+<style scoped>
+.archive-strip a { aspect-ratio: 16 / 9; }
+</style>
