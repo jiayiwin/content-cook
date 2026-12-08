@@ -58,7 +58,7 @@ meant to be hosted on a server for other people (see §8.1).
 
 ### 3.1 Getting the installer
 
-- If the repository's [Releases page](https://github.com/aviorAlon/content-cook/releases) has a
+- If the repository's [Releases page](https://github.com/jiayiwin/content-cook/releases) has a
   `StoryStudio-<version>-setup.exe`, download it.
 - There is no automated release process yet. CI only uploads the Windows package as a build artifact
   (named `StoryStudio-windows`) of a workflow run started by a `v*` tag or by hand. Downloading an Actions
@@ -158,7 +158,7 @@ Keep in mind:
 ### 4.1 Clone and install
 
 ```bash
-git clone https://github.com/aviorAlon/content-cook.git
+git clone https://github.com/jiayiwin/content-cook.git
 cd content-cook
 python -m venv .venv
 ```
@@ -318,7 +318,7 @@ storyvideo status DEMO-1 --project-root "$HOME/StoryStudio" --json  # read-only 
 ### 5.1 Install
 
 ```bash
-git clone https://github.com/aviorAlon/content-cook.git
+git clone https://github.com/jiayiwin/content-cook.git
 cd content-cook
 python -m venv .venv            # activate it as in §4.1
 pip install -e ".[desktop,dev]"   # the same set CI installs

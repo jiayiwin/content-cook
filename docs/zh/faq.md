@@ -228,7 +228,7 @@ Linux 的 Noto Sans CJK / 文泉驿等），找不到时健康检查和后期面
 
 ### 怎么报告问题？
 
-在 GitHub 上[新建 issue](https://github.com/aviorAlon/content-cook/issues/new/choose)，选「问题报告」模板，写上：
+在 GitHub 上[新建 issue](https://github.com/jiayiwin/content-cook/issues/new/choose)，选「问题报告」模板，写上：
 
 - 版本（`storystudio --version`，或设置页上显示的版本号）、安装方式（源码 / 桌面版）、操作系统、Python 版本；
 - 用的是哪个角色、哪个来源（来源 id 即可，**不要贴密钥**）；

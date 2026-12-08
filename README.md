@@ -3,7 +3,7 @@
 English | [中文](README.zh-CN.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/aviorAlon/content-cook/actions/workflows/ci.yml/badge.svg)](https://github.com/aviorAlon/content-cook/actions/workflows/ci.yml)
+[![CI](https://github.com/jiayiwin/content-cook/actions/workflows/ci.yml/badge.svg)](https://github.com/jiayiwin/content-cook/actions/workflows/ci.yml)
 
 **An AI content creation workbench that runs on your own computer: you bring the models, your data stays
 local, and every paid run tells you how many requests it will send before anything is spent.**
@@ -164,7 +164,7 @@ The full layout and every environment variable are in the [configuration guide](
 ### Option 1: run from source (recommended)
 
 ```bash
-git clone https://github.com/aviorAlon/content-cook.git
+git clone https://github.com/jiayiwin/content-cook.git
 cd content-cook
 python -m venv .venv                 # optional, but recommended; use python3 on macOS / Linux
 # Windows: .venv\Scripts\activate    macOS / Linux: source .venv/bin/activate

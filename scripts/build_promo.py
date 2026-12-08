@@ -220,7 +220,7 @@ def make_title_cards() -> None:
     lines_cta = [
         ("Content Cook",                    f60, ACCENT),
         ("MIT 开源，免费使用",              f32, FG),
-        ("github.com/aviorAlon/content-cook", f24, FG_SUB),
+        ("github.com/jiayiwin/content-cook", f24, FG_SUB),
     ]
     heights = [draw.textbbox((0, 0), t, font=f)[3] - draw.textbbox((0, 0), t, font=f)[1]
                for t, f, _ in lines_cta]
@@ -352,7 +352,7 @@ def _install_card(filename: str) -> None:
 
     # 与 README 的安装步骤一致：目前只支持在克隆目录里可编辑安装，没有 PyPI 包
     cmd_lines = [
-        ("$ git clone https://github.com/aviorAlon/content-cook.git", (140, 220, 140)),
+        ("$ git clone https://github.com/jiayiwin/content-cook.git", (140, 220, 140)),
         ('$ pip install -e ".[desktop]"',                             (140, 220, 140)),
         ("$ storystudio",                                             ACCENT),
     ]

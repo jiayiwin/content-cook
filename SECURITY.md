@@ -21,7 +21,7 @@ older releases do not get separate patches.
 Report them privately through GitHub's private vulnerability reporting:
 
 1. Open the repository's **Security** tab and click **Report a vulnerability**, or go directly to
-   <https://github.com/aviorAlon/content-cook/security/advisories/new>.
+   <https://github.com/jiayiwin/content-cook/security/advisories/new>.
 2. Describe the problem. Helpful details:
    - the version (`storystudio --version`) and how you installed it (from source or the desktop app);
    - your operating system;
@@ -104,7 +104,7 @@ Content Cook 还在早期阶段。安全修复在 `main` 分支上进行，随�
 请通过 GitHub 的私密漏洞报告功能提交：
 
 1. 打开仓库的 **Security** 标签页，点 **Report a vulnerability**；或者直接打开
-   <https://github.com/aviorAlon/content-cook/security/advisories/new>。
+   <https://github.com/jiayiwin/content-cook/security/advisories/new>。
 2. 描述问题。最好包括：
    - 版本（`storystudio --version`）和安装方式（源码 / 桌面版）；
    - 操作系统；

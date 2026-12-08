@@ -10,7 +10,7 @@
 
 ## 报告问题与提建议
 
-- **问题（bug）**：用「问题报告」模板[新建 issue](https://github.com/aviorAlon/content-cook/issues/new/choose)。
+- **问题（bug）**：用「问题报告」模板[新建 issue](https://github.com/jiayiwin/content-cook/issues/new/choose)。
   写清版本（`storystudio --version`）、安装方式、操作系统、复现步骤。日志里的路径带用户名，贴之前替换掉，
   也检查有没有别的不想公开的内容，**绝不要贴密钥**。
 - **功能建议**：用「功能建议」模板，先说要解决的问题，再说你设想的做法。
@@ -29,7 +29,7 @@
 | Node.js | 22 | 只有改界面（`frontend/`）时才需要 |
 
 ```bash
-git clone https://github.com/aviorAlon/content-cook.git
+git clone https://github.com/jiayiwin/content-cook.git
 cd content-cook
 python -m venv .venv                 # 建议用虚拟环境
 source .venv/bin/activate            # Windows PowerShell：.venv\Scripts\Activate.ps1

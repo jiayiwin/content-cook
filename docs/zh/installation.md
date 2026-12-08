@@ -55,7 +55,7 @@
 
 ### 3.1 拿到安装包
 
-- 如果仓库的 [Releases 页面](https://github.com/aviorAlon/content-cook/releases) 发布了
+- 如果仓库的 [Releases 页面](https://github.com/jiayiwin/content-cook/releases) 发布了
   `StoryStudio-<版本>-setup.exe`，下载即可。
 - 仓库目前没有自动发布 Release 的流程。CI 只在推送 `v*` 标签或手动触发时，把 Windows 包作为那次运行的
   构建产物（artifact，名为 `StoryStudio-windows`）上传。下载 Actions 构建产物需要登录 GitHub，而且产物过了保留期
@@ -142,7 +142,7 @@
 ### 4.1 克隆并安装
 
 ```bash
-git clone https://github.com/aviorAlon/content-cook.git
+git clone https://github.com/jiayiwin/content-cook.git
 cd content-cook
 python -m venv .venv
 ```
@@ -283,7 +283,7 @@ storyvideo status DEMO-1 --project-root "$HOME/StoryStudio" --json  # 只读状�
 ### 5.1 安装
 
 ```bash
-git clone https://github.com/aviorAlon/content-cook.git
+git clone https://github.com/jiayiwin/content-cook.git
 cd content-cook
 python -m venv .venv            # 激活方法见 §4.1
 pip install -e ".[desktop,dev]"   # CI 装的就是这一组

@@ -68,7 +68,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement, the project
-maintainers, via GitHub ([@aviorAlon](https://github.com/aviorAlon)).
+maintainers, via GitHub ([@jiayiwin](https://github.com/jiayiwin)).
 To report privately, open an issue that only asks the maintainers to get in
 touch with you (without describing the incident), or use GitHub's
 [abuse reporting](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).

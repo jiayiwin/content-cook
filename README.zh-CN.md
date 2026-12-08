@@ -3,7 +3,7 @@
 [English](README.md) | 中文
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/aviorAlon/content-cook/actions/workflows/ci.yml/badge.svg)](https://github.com/aviorAlon/content-cook/actions/workflows/ci.yml)
+[![CI](https://github.com/jiayiwin/content-cook/actions/workflows/ci.yml/badge.svg)](https://github.com/jiayiwin/content-cook/actions/workflows/ci.yml)
 
 **一个在自己电脑上跑的 AI 内容创作工作台：模型自己接，数据留在本机，花钱之前先告诉你要发几次请求。**
 
@@ -130,7 +130,7 @@ Content Cook 是一个**本地优先**的 AI 内容创作工具。它把「写�
 ### 方式一：从源码运行（推荐）
 
 ```bash
-git clone https://github.com/aviorAlon/content-cook.git
+git clone https://github.com/jiayiwin/content-cook.git
 cd content-cook
 python -m venv .venv                 # 可选，建议用虚拟环境；macOS / Linux 上用 python3
 # Windows：.venv\Scripts\activate    macOS / Linux：source .venv/bin/activate

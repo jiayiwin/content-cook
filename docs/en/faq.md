@@ -267,7 +267,7 @@ the browser on its own. Errors are in the log, `~/.storystudio/logs/storystudio.
 
 ### How do I report a bug?
 
-[Open an issue](https://github.com/aviorAlon/content-cook/issues/new/choose) on GitHub, choose the bug report
+[Open an issue](https://github.com/jiayiwin/content-cook/issues/new/choose) on GitHub, choose the bug report
 template, and include:
 
 - the version (`storystudio --version`, or the version shown on the settings page), how you installed it

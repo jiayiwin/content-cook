@@ -12,7 +12,7 @@ humans and coding agents, and the authority on the conventions below).
 
 ## Reporting bugs and suggesting features
 
-- **Bugs**: [open an issue](https://github.com/aviorAlon/content-cook/issues/new/choose) with the bug report template.
+- **Bugs**: [open an issue](https://github.com/jiayiwin/content-cook/issues/new/choose) with the bug report template.
   Include the version (`storystudio --version`), how you installed it, your OS and the steps to reproduce.
   Log paths contain your user name, so replace it before pasting, check for anything else private,
   and **never paste keys**.
@@ -33,7 +33,7 @@ You need:
 | Node.js | 22 | Only needed to change the UI (`frontend/`) |
 
 ```bash
-git clone https://github.com/aviorAlon/content-cook.git
+git clone https://github.com/jiayiwin/content-cook.git
 cd content-cook
 python -m venv .venv                 # a virtual environment is recommended
 source .venv/bin/activate            # Windows PowerShell: .venv\Scripts\Activate.ps1
